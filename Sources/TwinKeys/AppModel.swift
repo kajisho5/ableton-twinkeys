@@ -489,9 +489,12 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.async { self?.rememberDevice(d) }
         }
         r.pressCue = { conductor.pressCue(keycode: $0) }
-        // An iPhone switched to this Mac because the main stopped answering (2.3).
+        // An iPhone switched to this Mac because the main stopped answering (2.3). The role changes
+        // here at once: the main thread may be waiting on an open alert.
         r.becomeMain = { [weak self] in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.becomeMain() } }
+            let wasReceiving = !conductor.sendsKeys
+            conductor.claimMain()
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.moveDeskAfterRemoteClaim(wasReceiving: wasReceiving) } }
         }
         conductor.onRoleChange = { [weak self] isMain in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.roleChanged(isMain: isMain) } }
@@ -681,21 +684,24 @@ final class AppModel: ObservableObject {
         becomeMain(moveDesk: moveDesk)
     }
 
-    /// Called for an iPhone that switched to this Mac: the console follows the last answer
+    /// An iPhone switched to this Mac (already the main now): the console follows the last answer
     /// given in the confirmation on this Mac.
-    func becomeMain() {
+    private func moveDeskAfterRemoteClaim(wasReceiving: Bool) {
         let d = settings.desk
-        becomeMain(moveDesk: d.enabled && !d.rows.isEmpty && d.moveDeskWhenConfirming)
+        if d.enabled && !d.rows.isEmpty && d.moveDeskWhenConfirming && wasReceiving { moveDesk() }
+        refresh()
     }
 
     private func becomeMain(moveDesk: Bool) {
         // The console first. Only a Mac that is not the main moves it (the main stopped).
-        if moveDesk && !settings.sendKeys {
-            let r = desk.takeover(automatic: false)
-            log.write("Console takeover with Make This Mac the Main: \(r)")
-        }
+        if moveDesk && !settings.sendKeys { self.moveDesk() }
         conductor.claimMain()
         refresh()
+    }
+
+    private func moveDesk() {
+        let r = desk.takeover(automatic: false)
+        log.write("Console takeover with Make This Mac the Main: \(r)")
     }
 
     /// The conductor changed this Mac's role (this Mac claimed it, or the other Mac did).
@@ -1011,7 +1017,8 @@ final class AppModel: ObservableObject {
                            clock: { ProcessInfo.processInfo.systemUptime },
                            snapshot: { client.snapshot() },
                            runLocal: { cmd, asBackup, done in client.run(cmd, asBackup: asBackup, done: done) },
-                           followLocal: { client.follow($0) })
+                           followLocal: { client.follow($0) },
+                           askNext: { client.askNext($0) })
         d.log = { log.write($0) }
         d.onLastChanged = { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.qlabChanged() } } }
         d.attach()

@@ -51,10 +51,10 @@ public enum QLabPlanner {
         switch cmd.action {
         case .go:
             guard asBackup, let n = cmd.expect else { return .send([OSCMessage(QLabOSCAddress.go(ws))], code: .ok) }
-            if playhead?.number == n { return .send([OSCMessage(QLabOSCAddress.go(ws))], code: .ok) }
-            // Not standing by on the main's cue: GO that cue (never a different one; design 5.3-4).
+            // GO the main's cue by its id (never a different one; design 5.3-4), also when it stands by
+            // here: `playhead` is what QLab last told, and it may just be moving (a follow).
             guard let id = uid(n) else { return .refuse(.noSuchCue) }
-            return .send([OSCMessage(QLabOSCAddress.goCueID(ws, id))], code: .corrected)
+            return .send([OSCMessage(QLabOSCAddress.goCueID(ws, id))], code: playhead?.number == n ? .ok : .corrected)
         case .goCue:
             guard let n = cmd.cueNumber, let id = uid(n) else { return .refuse(.noSuchCue) }
             return .send([OSCMessage(QLabOSCAddress.goCueID(ws, id))], code: .ok)
@@ -94,8 +94,9 @@ public struct QLabGoGuard: Sendable {
     public init() {}
 
     public func blocks(_ cmd: QLabCommand, now: Double) -> Bool {
-        if let l = last, l.cmd == cmd, now - l.at < Self.window { return true }
-        return false
+        guard let l = last, now - l.at < Self.window else { return false }
+        // A key and an iPhone carry different `expect`s for the same GO.
+        return l.cmd == cmd || (l.cmd.action == .go && cmd.action == .go)
     }
 
     public mutating func record(_ cmd: QLabCommand, now: Double) { last = (cmd, now) }

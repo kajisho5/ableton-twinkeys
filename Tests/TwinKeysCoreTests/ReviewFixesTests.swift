@@ -91,8 +91,11 @@ final class MainLossWatchTests: XCTestCase {
     func testOnlyATimedOutLinkIsALoss() {
         var w = MainLossWatch()
         w.update(.connected(peer: "m"), now: 0)
-        w.update(.connecting(peer: "m", attempt: 1, nextRetryAt: 2), now: 1)
-        XCTAssertFalse(w.isLost(now: 3.9))
+        XCTAssertFalse(w.isLost(now: 3))
+        // The link itself gives up after 3 s of silence: that is the 3 s, not the start of another 3.
+        w.update(.connecting(peer: "m", attempt: 1, nextRetryAt: 4), now: 3)
+        XCTAssertTrue(w.isLost(now: 3))
+        w.update(.connecting(peer: "m", attempt: 2, nextRetryAt: 6), now: 4)
         XCTAssertTrue(w.isLost(now: 4))
         w.update(.connected(peer: "m"), now: 5)
         XCTAssertFalse(w.isLost(now: 10))
@@ -102,6 +105,10 @@ final class MainLossWatchTests: XCTestCase {
         // Connecting to a Mac from idle is not a loss either.
         w.update(.connecting(peer: "x", attempt: 1, nextRetryAt: 22), now: 21)
         XCTAssertFalse(w.isLost(now: 30))
+        // Neither is switching to another Mac.
+        w.update(.connected(peer: "x"), now: 31)
+        w.update(.connecting(peer: "manual:192.0.2.10", attempt: 1, nextRetryAt: 33), now: 32)
+        XCTAssertFalse(w.isLost(now: 40))
     }
 }
 
