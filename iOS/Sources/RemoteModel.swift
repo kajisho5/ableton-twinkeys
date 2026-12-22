@@ -717,33 +717,49 @@ final class RemoteModel: ObservableObject {
         if !trialMode { watch = RemoteWatchState(paired: true, appInstalled: true, reachable: true) }
         var s = LiveState()
         s.song.tempo = 124; s.song.playing = true; s.song.beat = "17.3.1"; s.song.selectedScene = 3
-        let names = ["オープニング", "SE 拍手", "M1 イントロ", "M1 本編", "暗転", "M2 イントロ", "M2 本編", "エンディング"]
+        let names = L.ja ? ["客入れ BGM", "開演ベル", "M1 夜明けの駅", "SE 雨", "M2 帰り道", "暗転", "M3 灯台", "カーテンコール"]
+            : ["House Music", "Show Bell", "M1 Dawn Station", "SE Rain", "M2 Way Home", "Blackout", "M3 Lighthouse", "Curtain Call"]
         let colors = ["#E0533D", "#F0A030", "#3FA34D", "#2F7FD8", "#8E5CD6", "#D64F9A", "#E0533D", "#F0A030"]
         s.scenes = names.enumerated().map { LiveScene(index: $0.offset, name: $0.element, color: colors[$0.offset], playing: $0.offset == 2) }
         let tn = ["Music", "SE", "Amb", "Click", "Pad", "FX"]
+        // A show as it is really built: each song number (M1, M2...) is one scene, and a scene has clips only
+        // on the tracks it uses.
+        let clipNames: [[String]] = L.ja
+            ? [["客入れ", "", "夜明けの駅", "", "帰り道", "", "灯台", "カーテンコール"],
+               ["", "開演ベル", "", "雨", "", "扉", "", "拍手"],
+               ["ロビー", "", "駅", "夜の街", "", "", "波", ""],
+               ["", "", "クリック", "", "クリック", "", "クリック", ""],
+               ["", "", "パッド", "", "パッド", "", "パッド", ""],
+               ["", "", "", "雷", "", "", "汽笛", ""]]
+            : [["House", "", "Dawn Station", "", "Way Home", "", "Lighthouse", "Curtain Call"],
+               ["", "Bell", "", "Rain", "", "Door", "", "Applause"],
+               ["Lobby", "", "Station", "Night Street", "", "", "Waves", ""],
+               ["", "", "Click", "", "Click", "", "Click", ""],
+               ["", "", "Pad", "", "Pad", "", "Pad", ""],
+               ["", "", "", "Thunder", "", "", "Ship Horn", ""]]
         // Two return tracks: every track has Send A and Send B.
         let sends: [[Double]] = [[0.45, 0.2], [0.3, 0], [0.6, 0.35], [0, 0], [0.7, 0.5], [0.25, 0.8]]
-        s.tracks = tn.enumerated().map { LiveTrack(index: $0.offset, name: $0.element, color: colors[$0.offset], volume: [0.78, 0.7, 0.6, 0, 0.66, 0.5][$0.offset], mute: $0.offset == 3, playingSlot: [2, -1, 2, -1, -1, -1][$0.offset], sends: sends[$0.offset]) }
+        s.tracks = tn.enumerated().map { LiveTrack(index: $0.offset, name: $0.element, color: colors[$0.offset], volume: [0.78, 0.7, 0.6, 0, 0.66, 0.5][$0.offset], mute: $0.offset == 3, playingSlot: clipNames[$0.offset][2].isEmpty ? -1 : 2, sends: sends[$0.offset]) }
         s.clips = tn.indices.map { t in names.indices.map { sc in
-            let has = (sc * 3 + t) % 4 != 3
-            return LiveClip(scene: sc, hasClip: has, name: has ? ["Intro", "Applause", "Pad", "Count", "Pad 2", "Riser"][t] : "", color: colors[t],
-                            isPlaying: has && sc == 2 && (t == 0 || t == 2), lengthBeats: 64)
+            let name = clipNames[t][sc]
+            return LiveClip(scene: sc, hasClip: !name.isEmpty, name: name, color: colors[t], isPlaying: !name.isEmpty && sc == 2, lengthBeats: 64)
         } }
-        s.progress = [0: [36, 64], 2: [12, 64]]
-        s.meters = [0: [0.6, 0.62], 1: [0.4, 0.42], 2: [0.3, 0.3], 4: [0.5, 0.5], 5: [0.2, 0.25]]
+        s.progress = [0: [12, 64], 2: [12, 64], 3: [12, 64], 4: [12, 64]]
+        s.meters = [0: [0.6, 0.62], 2: [0.3, 0.3], 4: [0.5, 0.5]]
         s.masterMeter = [0.7, 0.7]
         live = s
         status = RemoteStatus(mainName: "Main Stage Mac", mainLiveConnected: true, backupName: "Backup Stage Mac", backupLinked: true,
                               backupLiveConnected: true, latencyMs: 2,
-                              lastCue: .init(label: "↓", memo: "次のシーン", count: 12, delivery: "delivered"),
-                              cueKeys: [(0x7E, "↑", "前のシーン"), (0x7D, "↓", "次のシーン"), (0x7B, "←", ""), (0x7C, "→", ""),
-                                        (0x31, "Space", "再生"), (0x24, "Return", "選んだシーン"), (0x35, "Esc", "停止"), (0x00, "A", "SE 拍手"), (0x0B, "B", "SE 歓声")]
+                              lastCue: .init(label: "↓", memo: L.s("Next scene", "次のシーン"), count: 12, delivery: "delivered"),
+                              cueKeys: [(0x7E, "↑", L.s("Previous scene", "前のシーン")), (0x7D, "↓", L.s("Next scene", "次のシーン")), (0x7B, "←", ""), (0x7C, "→", ""),
+                                        (0x31, "Space", L.s("Play", "再生")), (0x24, "Return", L.s("Selected scene", "選んだシーン")),
+                                        (0x35, "Esc", L.s("Stop", "停止")), (0x00, "A", L.s("SE Applause", "SE 拍手")), (0x0B, "B", L.s("SE Cheers", "SE 歓声"))]
                                 .map { .init(keycode: $0.0, label: $0.1, memo: $0.2) },
                               // `-setdiff` shows the warning for a different backup set (screenshots).
                               setDiff: ProcessInfo.processInfo.arguments.contains("-setdiff")
                                 ? SetDiff(mainTracks: 6, backupTracks: 5, mainScenes: 8, backupScenes: 8, differences: 2,
                                           rows: [.init(kind: "track", index: 5, main: "FX", backup: nil),
-                                                 .init(kind: "scene", index: 6, main: "M2 本編", backup: "M2 本編 v2")],
+                                                 .init(kind: "scene", index: 6, main: names[6], backup: names[6] + " v2")],
                                           complete: true)
                                 : nil)
         if target.drivesQLab { loadDemoQLab(target) }
@@ -753,12 +769,12 @@ final class RemoteModel: ObservableObject {
 
     private func loadDemoQLab(_ t: QLabTarget) {
         let rows: [(String, String, QLabCueType, Double?, Int)] = [
-            ("1", "開演前の確認", .memo, nil, 0), ("2", "客入れ BGM", .audio, 1080, 0), ("3", "客入れ BGM フェードアウト", .fade, 8, 0),
-            ("4", "開演ベル", .audio, 6, 0), ("10", "第1場", .group, nil, 0), ("11", "鳥の声（朝）", .audio, 90, 1),
-            ("11.5", "夜の環境音（ループ）", .audio, 0, 1), ("12", "雨の音（遠く）", .audio, 200, 1), ("13", "雷鳴 1", .audio, 12, 1),
-            ("14", "雨 フェードアウト", .fade, 5, 1), ("15", "映像へ合図", .network, nil, 0), ("20", "第2場", .group, nil, 0),
-            ("21", "街のざわめき", .audio, 150, 1), ("22", "電話の音", .audio, 9, 1), ("23", "ざわめき フェードアウト", .fade, 6, 1),
-            ("90", "雷（予備）", .audio, 4, 0),
+            ("1", L.s("Pre-show check", "開演前の確認"), .memo, nil, 0), ("2", L.s("House music", "客入れ BGM"), .audio, 1080, 0), ("3", L.s("House music fade out", "客入れ BGM フェードアウト"), .fade, 8, 0),
+            ("4", L.s("Show bell", "開演ベル"), .audio, 6, 0), ("10", L.s("Scene 1", "第1場"), .group, nil, 0), ("11", L.s("Birds (morning)", "鳥の声（朝）"), .audio, 90, 1),
+            ("11.5", L.s("Night ambience (loop)", "夜の環境音（ループ）"), .audio, 0, 1), ("12", L.s("Distant rain", "雨の音（遠く）"), .audio, 200, 1), ("13", L.s("Thunder 1", "雷鳴 1"), .audio, 12, 1),
+            ("14", L.s("Rain fade out", "雨 フェードアウト"), .fade, 5, 1), ("15", L.s("Cue to video", "映像へ合図"), .network, nil, 0), ("20", L.s("Scene 2", "第2場"), .group, nil, 0),
+            ("21", L.s("Street crowd", "街のざわめき"), .audio, 150, 1), ("22", L.s("Phone ring", "電話の音"), .audio, 9, 1), ("23", L.s("Crowd fade out", "ざわめき フェードアウト"), .fade, 6, 1),
+            ("90", L.s("Thunder (spare)", "雷（予備）"), .audio, 4, 0),
         ]
         qlabCues = rows.map { QLabCue(uniqueID: "C-" + $0.0, number: $0.0, name: $0.1, type: $0.2, duration: $0.3, depth: $0.4) }
         func running(_ n: String, _ e: Double, _ d: Double?) -> QLabRunningCue {
@@ -771,14 +787,14 @@ final class RemoteModel: ObservableObject {
                                 running: [running("12", 132, 200), running("11.5", 80, 300)],
                                 backup: QLabBackupStatus(supported: true, state: .ready, showMode: true, cueCount: qlabCues.count,
                                                          sameCues: true, playheadNumber: "13", samePlayhead: true, running: 2),
-                                last: QLabLastCommand(action: .go, number: "12", name: "雨の音（遠く）", main: "delivered", backup: "delivered"),
+                                last: QLabLastCommand(action: .go, number: "12", name: L.s("Distant rain", "雨の音（遠く）"), main: "delivered", backup: "delivered"),
                                 stamp: Date().timeIntervalSince1970)
         qlabStatusAt = Date()
         status?.target = t
         status?.lastCue = .init(label: "Space", memo: "GO", count: 12, delivery: "delivered")
         // The cue keys as set for QLab on the Mac (Space GO, arrows the playhead, Esc Panic, A a cue).
-        status?.cueKeys = [(0x7E, "↑", "前へ"), (0x7D, "↓", "次へ"), (0x31, "Space", "GO"), (0x35, "Esc", "Panic"),
-                           (0x00, "A", "雷（予備）を GO"), (0x24, "Return", "")].map { .init(keycode: $0.0, label: $0.1, memo: $0.2) }
+        status?.cueKeys = [(0x7E, "↑", L.s("Back", "前へ")), (0x7D, "↓", L.s("Next", "次へ")), (0x31, "Space", "GO"), (0x35, "Esc", "Panic"),
+                           (0x00, "A", L.s("GO Thunder (spare)", "雷（予備）を GO")), (0x24, "Return", "")].map { .init(keycode: $0.0, label: $0.1, memo: $0.2) }
     }
 
     private func applyDemoQLab(_ cmd: QLabCommand) {

@@ -66,15 +66,9 @@ export const LOST_BANNER_MS = 3000;
 
 export const COLORS = ['#E0533D', '#F0A030', '#3FA34D', '#2F7FD8', '#8E5CD6', '#D64F9A', '#E0533D', '#F0A030'];
 
-export function demoData(sceneNames: string[]): DemoData {
+export function demoData(sceneNames: string[], clipNames: string[][]): DemoData {
   const tracks = ['Music', 'SE', 'Amb', 'Click', 'Pad', 'FX'];
-  const clipNames = ['Intro', 'Applause', 'Pad', 'Count', 'Pad 2', 'Riser'];
-  const clips = tracks.map((_, t) =>
-    sceneNames.map((_, sc) => {
-      const has = (sc * 3 + t) % 4 !== 3;
-      return { has, name: has ? clipNames[t] : '' };
-    }),
-  );
+  const clips = clipNames.map((row) => row.map((name) => ({ has: name !== '', name })));
   return { scenes: sceneNames, tracks, colors: COLORS, clips };
 }
 

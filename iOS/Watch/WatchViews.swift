@@ -109,7 +109,7 @@ struct GoPage: View {
     }
 }
 
-/// "3 M1 イントロ   -0:26" (green), or why the watch cannot work now.
+/// "3 M1 夜明けの駅   -0:26" (green), or why the watch cannot work now.
 struct NowLine: View {
     @EnvironmentObject var model: WatchModel
 

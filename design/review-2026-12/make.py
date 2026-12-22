@@ -9,7 +9,7 @@ WARN, STOP = '#F2B33D', '#EF5B5B'
 WARN_BG, STOP_BG = '#33290F', '#3A1A1C'
 F = "'Noto Sans CJK JP','Noto Sans JP',sans-serif"
 W, H = 393, 852
-SCENES = ['オープニング', 'SE 拍手', 'M1 イントロ', 'M1 本編', '暗転', 'M2 イントロ', 'M2 本編', 'エンディング']
+SCENES = ['客入れ BGM', '開演ベル', 'M1 夜明けの駅', 'SE 雨', 'M2 帰り道', '暗転', 'M3 灯台', 'カーテンコール']
 
 
 def t(x, y, s, size=15, fill=TEXT, w=400, a='start', ls=0):
@@ -55,7 +55,7 @@ def macs(y, bad, stop='全ノートオフ'):
     return s
 
 
-def go(x, y, w, h, bad, size=60, sub='4  M1 本編'):
+def go(x, y, w, h, bad, size=60, sub='4  SE 雨'):
     return (r(x, y, w, h, 18, KEY, '#59606A', 1.5) + t(x + w / 2, y + h / 2 + size * .16, 'GO', size, TEXT, 800, 'middle', 1)
             + t(x + w / 2, y + h - 22, sub + (' を、メインだけで再生' if bad else ' を再生'), 15, WARN if bad else SUB, 600, 'middle'))
 
@@ -123,7 +123,7 @@ def plan3(bad):
     """残り時間：画面の明るい面が水位のように減る。0 に近づいたら GO の用意。"""
     s = r(0, 118, W, 380, 0, FACE) + r(0, 118 + 76, W, 304, 0, '#2C3138')
     s = clock() + s + r(0, 0, W, 118, 0, GROUND) + clock() + macs(92, bad)
-    s += t(20, 160, '3  M1 イントロ', 22, TEXT, 700)
+    s += t(20, 160, '3  M1 夜明けの駅', 22, TEXT, 700)
     s += t(W / 2, 334, '0:26', 128, TEXT, 700, 'middle', -5)
     s += t(W / 2, 376, '残り', 16, SUB, 600, 'middle')
     if bad:

@@ -296,15 +296,16 @@ final class WatchModel: NSObject, ObservableObject {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-target"), i + 1 < a.count, a[i + 1] != "live" {
             st.target = a[i + 1]
-            st.qlabNow = "12 雨の音（遠く）"
-            st.qlabNext = "13 雷鳴 1"; st.qlabNextNumber = "13"
+            st.qlabNow = L.s("12 Distant rain", "12 雨の音（遠く）")
+            st.qlabNext = L.s("13 Thunder 1", "13 雷鳴 1"); st.qlabNextNumber = "13"
             st.qlabLeft = 68; st.qlabTotal = 200; st.running = true
             st.qlabOK = true
-            st.qlabCues = [WatchQLabCue(number: "11.5", name: "夜の環境音", running: true), WatchQLabCue(number: "12", name: "雨の音（遠く）", running: true),
-                           WatchQLabCue(number: "13", name: "雷鳴 1", next: true), WatchQLabCue(number: "14", name: "雨 F.O."),
-                           WatchQLabCue(number: "15", name: "映像へ合図")]
+            st.qlabCues = [WatchQLabCue(number: "11.5", name: L.s("Night ambience", "夜の環境音"), running: true), WatchQLabCue(number: "12", name: L.s("Distant rain", "雨の音（遠く）"), running: true),
+                           WatchQLabCue(number: "13", name: L.s("Thunder 1", "雷鳴 1"), next: true), WatchQLabCue(number: "14", name: L.s("Rain fade out", "雨 F.O.")),
+                           WatchQLabCue(number: "15", name: L.s("Cue to video", "映像へ合図"))]
         }
-        st.names = ["オープニング", "SE 拍手", "M1 イントロ", "M1 本編", "暗転", "M2 イントロ", "M2 本編", "エンディング"]
+        st.names = L.ja ? ["客入れ BGM", "開演ベル", "M1 夜明けの駅", "SE 雨", "M2 帰り道", "暗転", "M3 灯台", "カーテンコール"]
+            : ["House Music", "Show Bell", "M1 Dawn Station", "SE Rain", "M2 Way Home", "Blackout", "M3 Lighthouse", "Curtain Call"]
         st.playing = 2
         st.selected = 3
         st.left = 26
@@ -312,7 +313,7 @@ final class WatchModel: NSObject, ObservableObject {
         st.connected = true
         st.mainOK = true
         st.backupOK = true
-        st.lastCue = "次のシーン"
+        st.lastCue = L.s("Next scene", "次のシーン")
         st.lastCueOK = true
         st.stamp = Date().timeIntervalSince1970
         return st

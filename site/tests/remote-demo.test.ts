@@ -8,7 +8,7 @@ import {
 import { demoText } from '../src/lib/remote-demo-text.ts';
 
 const names = demoText.ja.q.cues;
-const data = demoData(demoText.ja.scenes);
+const data = demoData(demoText.ja.scenes, demoText.ja.clips);
 const T0 = 1_000_000;
 const idx = (n: string) => QCUES.findIndex((c) => c.number === n);
 const qlab = () => initial(data, T0, 'qlab');
@@ -143,4 +143,13 @@ test('durations as the list shows them', () => {
   assert.equal(qDuration(QCUES[idx('13')]), '0:12');
   assert.equal(qDuration(QCUES[idx('11.5')]), '∞');
   assert.equal(qDuration(QCUES[idx('10')]), '');
+});
+
+test('the Live sample is a believable show: each song number is one scene, and every clip slot is filled in', () => {
+  for (const t of [demoText.ja, demoText.en]) {
+    const songs = t.scenes.map((s) => s.match(/^M\d+/)?.[0]).filter(Boolean);
+    assert.deepEqual(songs, [...new Set(songs)]);
+    assert.equal(t.clips.length, 6);
+    for (const row of t.clips) assert.equal(row.length, t.scenes.length);
+  }
 });
