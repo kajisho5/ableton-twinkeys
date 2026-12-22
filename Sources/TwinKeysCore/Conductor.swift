@@ -1036,6 +1036,14 @@ public final class Conductor: @unchecked Sendable {
         return SetDiff.compare(mine: localSet, peer: peerSet)
     }
 
+    /// The other Mac has told its set and it is the same as this Mac's. (`setDiff` is nil both then and
+    /// while nothing was compared yet.)
+    public var setsMatch: Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard link.isConnected, let localSet, let peerSet, peerSet.hash == localSet.hash else { return false }
+        return SetDiff.compare(mine: localSet, peer: peerSet) == nil
+    }
+
     /// With each heartbeat: the summary, and the next few names (round and round, so a lost
     /// packet is repaired on the next pass).
     private func sendSet(to p: String) {

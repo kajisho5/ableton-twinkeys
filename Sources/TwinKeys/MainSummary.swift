@@ -89,7 +89,7 @@ extension ViewState {
 
     /// Everything this window can check was checked and is fine on both Macs.
     private var everythingConfirmed: Bool {
-        if target.drivesLive, !liveConnected || backupLiveConnected != true { return false }
+        if target.drivesLive, !liveConnected || backupLiveConnected != true || !setsMatch { return false }
         if target.drivesQLab {
             guard qlab.state == .ready, peerQLab?.state == .ready, qlabBackup?.sameCues == true,
                   qlabBackup?.samePlayhead == true else { return false }

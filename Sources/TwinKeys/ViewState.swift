@@ -72,6 +72,8 @@ struct ViewState: Equatable {
     /// 2.1: the other Mac's Live answers (nil: not linked or not told), and how its set differs.
     var backupLiveConnected: Bool?
     var setDiff: SetDiff?
+    /// The two sets were compared and are the same.
+    var setsMatch = false
     var bridgeInstalled = false
     var approvedDevices: [ApprovedDevice] = []
     var remoteClients = 0

@@ -29,6 +29,7 @@ enum Snapshot {
         connected.liveConnected = true
         connected.bridgeInstalled = true
         connected.backupLiveConnected = true
+        connected.setsMatch = true
         // Remote row: one iPhone with its Apple Watch.
         connected.remoteClients = 1
         connected.remoteWatch = .reachable

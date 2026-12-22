@@ -15,7 +15,7 @@ TwinKeys fires sound cues on two Macs at once. Press a key on the main Mac and *
 
 - Each Mac runs TwinKeys. Each TwinKeys creates a virtual MIDI input called **TwinKeys**, so your music software sees it like a normal MIDI device. You do not need a forwarding track in your set.
 - On the main Mac (**Send my keys**), TwinKeys watches the keyboard, turns presses of its **cue keys** (↑ ↓ ← → Space Return Esc to begin with; any key, letters and digits included, can be added) into fixed MIDI notes, plays them on its own TwinKeys port and sends them over the local network to the other Mac. Cue keys can be kept from other apps, so Live on the main Mac reacts only to TwinKeys' MIDI, just like the backup.
-- The backup answers every cue. The main Mac shows the last cue, a count both Macs share, and whether the backup confirmed it (sent again for up to 0.3 s, then shown in red).
+- The backup answers every cue. The main Mac shows the last cue, a count both Macs share, and whether the backup confirmed it (sent again for up to 0.3 s, then shown in yellow with ×).
 - On the backup Mac (**Receive notes**), TwinKeys plays the notes it receives on its own TwinKeys port.
 - Tempo and bar position are **not** handled by TwinKeys. Use Ableton Link (built into Live) for that.
 - The two Macs find each other automatically with Bonjour (or by IP address). A small UDP protocol carries note on/off, heartbeats and All Notes Off, signed and encrypted with keys from a shared pairing code. Each note is sent twice; duplicates and out-of-order packets are dropped.
@@ -31,7 +31,7 @@ TwinKeys fires sound cues on two Macs at once. Press a key on the main Mac and *
 ## Download and first launch
 
 1. Download `TwinKeys-<version>.dmg` from the [Releases page](https://github.com/kajisho5/ableton-twinkeys/releases), open it and drag **TwinKeys** to **Applications**. The app is signed with a Developer ID and notarized by Apple, so it opens normally.
-2. **Input Monitoring** (main Mac only, needed for key capture): click **Open System Settings…** in the TwinKeys window, turn on TwinKeys under **Privacy & Security → Input Monitoring**, then click **Check Again** (or reopen TwinKeys).
+2. **Input Monitoring** (main Mac only, needed for key capture): click **Open System Settings** in the TwinKeys window, turn on TwinKeys under **Privacy & Security → Input Monitoring**, then click **Check Again** (or reopen TwinKeys).
    **Accessibility** (main Mac only, to keep cue keys from other apps): turn on TwinKeys under **Privacy & Security → Accessibility**.
 3. **Local Network** (both Macs, macOS 15 or later): when macOS asks whether TwinKeys may find devices on your local network, click **Allow**. If you clicked Don't Allow, turn it on in **System Settings → Privacy & Security → Local Network**.
 4. **Firewall:** if macOS asks whether TwinKeys may accept incoming network connections, click **Allow**.
@@ -64,7 +64,7 @@ Do this once per Mac, in Live 11 or Live 12:
 ## Using TwinKeys
 
 1. Open TwinKeys on both Macs on the same network (a wired network or a dedicated router is the most reliable).
-2. On the main Mac, check **Send my keys**. On the backup Mac, check **Receive notes**. (Both can be on.)
+2. On the main Mac, turn on **Send my keys**. On the backup Mac, turn on **Receive notes** (**Settings > Cue Keys**). (Both can be on.)
 3. In **Nearby TwinKeys**, click **Connect** next to the other Mac. The header shows **Connected to …** and the latency (heartbeat round trip).
 4. Press cue keys. Each sends its own fixed note (MIDI channel 1, from C1 up, velocity 127). Add keys (one by one, or A–Z and 0–9 at once) and memos in **Settings → Cue Keys**. Keys are matched by physical position, so JIS and US keyboards behave the same.
 
@@ -170,13 +170,13 @@ TwinKeys は、音響のキュー出しを2台の Mac で同時に行う Mac ア
 ### 入れ方
 
 1. [リリースのページ](https://github.com/kajisho5/ableton-twinkeys/releases)から `TwinKeys-<バージョン>.dmg` をダウンロードして開き、TwinKeys を「アプリケーション」にドラッグします。Apple の公証を受けているので、そのまま開けます。
-2. メインの Mac では、TwinKeys の画面にある「システム設定を開く…」から「入力監視」で TwinKeys をオンにし、「もう一度確認」をクリックします。
+2. メインの Mac では、TwinKeys の画面にある「システム設定を開く」から「入力監視」で TwinKeys をオンにし、「もう一度確認」をクリックします。
 3. 両方の Mac で、ローカルネットワークの利用を確認されたら「許可」をクリックします（macOS 15 以降）。
 4. ファイアウォールから受信接続を許可するか聞かれたら「許可」をクリックします。
 
 0.3.0 までのバージョンは公証されていません。お使いの場合は、最新のバージョンに入れ替えてください。
 
-画面の下に「ローカルネットワーク: 未許可」と出るときは、ほかの Mac から TwinKeys が見えていません。「システム設定」>「プライバシーとセキュリティ」>「ローカルネットワーク」で TwinKeys をオンにして、TwinKeys を開き直してください。
+画面に「ローカルネットワーク: 未許可」と出るときは、ほかの Mac から TwinKeys が見えていません。「システム設定」>「プライバシーとセキュリティ」>「ローカルネットワーク」で TwinKeys をオンにして、TwinKeys を開き直してください。
 
 ### 使い方の流れ
 
@@ -184,21 +184,21 @@ TwinKeys は、音響のキュー出しを2台の Mac で同時に行う Mac ア
 - キューを出すキーは「設定」の「キューのキー」で決めます（最初は ↑ ↓ ← → Space Return Esc）。英字・数字を含め、Mac のどのキーでも登録できます。キーごとに決まったノート（MIDI チャンネル 1、C1 から順、ベロシティ 127）を送ります。
 - Live の MIDI 割り当てモード（⌘M）で、クリップ・シーンの上下・選んだシーンの再生・再生／停止などを、キューのキーに割り当てます。2台で同じ割り当てにしてください。クリップの起動モードは「トリガー」のままにしてください。
 - メインの Mac では「アクセシビリティ」で TwinKeys をオンにします。キューのキーがほかのアプリ（Live を含む）に届かなくなり、メインの Live が2回動くのを防ぎます。
-- 画面の「直前のキュー」に、押したキー・メモ・接続してからの回数と、バックアップに届いたか（✓／赤い「届いた確認がありません」）が出ます。
+- 画面の「直前のキュー」に、押したキー・メモ・接続してからの回数と、バックアップに届いたか（✓／黄色い「× 届いた確認がありません」）が出ます。
 - 新しいバージョンは自動でダウンロードし、TwinKeys を終了したときだけ入れ替えます。本番中に入れ替えることはありません。
 - メニューバーに鍵盤のアイコンが出ます。ウインドウを閉じても TwinKeys は動き続けます。
 - テンポや小節に合わせて再生するセットでは、Ableton Link（Live に内蔵）で合わせてください。TwinKeys は扱いません。
 - 最初に一度だけ、2台で同じ「合言葉」を設定します。片方の Mac で「合言葉を設定…」>「新しく作る」を押し、出てきた10文字（例 `K7MQ2-WX9TP`）を、もう片方の Mac の「合言葉を入力…」に入れます。合言葉が同じ Mac どうしだけがつながり、通信の中身も暗号化されます。
-- メインの Mac で「キーを送信」、バックアップの Mac で「ノートを受信」にチェックを入れ、メインの Mac の一覧で相手の「接続」をクリックします。切れても自動でつなぎ直します。
-- 一覧に相手が出ないときは「IPアドレスで接続…」（⇧⌘K）から、相手の IP アドレスを入れてつなげます。
+- 「設定」の「キューのキー」で、メインの Mac は「キーを送信」、バックアップの Mac は「ノートを受信」をオンにし、メインの Mac の一覧で相手の「接続」をクリックします。切れても自動でつなぎ直します。
+- 一覧に相手が出ないときは「IP アドレスで接続…」（⇧⌘K）から、相手の IP アドレスを入れてつなげます。
 - メインの Mac では、Live のコンピューターMIDIキーボードをオフにしてください。
-- 赤い「オールノートオフ」ボタン（⌃⌘P）で、両方の Mac の音をすべて止められます。
+- 赤い「全ノートオフ」ボタン（⌃⌘P）で、両方の Mac の音をすべて止められます。
 - 表示言語は「設定」（⌘,）の「言語」で、「システムに合わせる」「English」「日本語」から選べます。
 
 ### iPhone・iPad から操作する（TwinKeys Remote、2.0）
 
-- iPhone・iPad のアプリ「TwinKeys Remote」から、2台の Live をまとめて操作できます（シーン・クリップの再生、再生・停止、テンポ、ミキサー、キューのキー、オールノートオフ）。
-- 両方の Mac で、TwinKeys の「設定」>「Live との連携」>「Live に組み込む」を押し、Live の「コントロールサーフェス」で「TwinKeysBridge」を選びます。
+- iPhone・iPad のアプリ「TwinKeys Remote」から、2台の Live をまとめて操作できます（シーン・クリップの再生、再生・停止、テンポ、ミキサー、キューのキー、全ノートオフ）。
+- 両方の Mac で、TwinKeys の「設定」>「Live」>「Live に組み込む」を押し、Live の「コントロールサーフェス」で「TwinKeysBridge」を選びます。
 - iPhone には Mac と同じ合言葉を入れ、Mac に出る4桁の番号を確かめて「許可」します。詳しくは[使い方](docs/help/ja.md)の「iPhone・iPad から Live を操作する」を見てください。
 
 ### 注意

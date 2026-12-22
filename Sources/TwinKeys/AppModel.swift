@@ -1238,6 +1238,7 @@ final class AppModel: ObservableObject {
         let live = s.liveConnected ? bridge.snapshot() : nil
         conductor.setLocalSet(live.map { SetSummary($0) })
         s.setDiff = conductor.setDiff
+        s.setsMatch = conductor.setsMatch
         s.backupLiveConnected = conductor.peerLiveConnected
         s.bridgeInstalled = LiveBridgeInstaller.isInstalled
         // Live still runs an older script (it loads the new files at its next start).

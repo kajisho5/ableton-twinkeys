@@ -68,6 +68,25 @@ extension CueTests {
         t.backup.setLocalSet(SetSummary(tracks: (0..<12).map { "T\($0)" }, scenes: (0..<10).map { "S\($0)" }))
         t.tick(2)
         XCTAssertNil(t.main.setDiff)
+        XCTAssertTrue(t.main.setsMatch)
+    }
+
+    /// No difference known is not the same as "the sets are the same".
+    func testSetsMatchOnlyAfterTheyWereCompared() {
+        let t = self
+        let set = SetSummary(tracks: ["Drums", "Bass"], scenes: ["1", "2"])
+        t.main.setLocalSet(set)
+        XCTAssertFalse(t.main.setsMatch)
+        t.connect()
+        t.tick(3)
+        XCTAssertNil(t.main.setDiff)
+        XCTAssertFalse(t.main.setsMatch, "the other Mac has not told its set")
+        t.backup.setLocalSet(set)
+        t.tick(2)
+        XCTAssertTrue(t.main.setsMatch)
+        t.backup.setLocalSet(SetSummary(tracks: ["Drums", "Bass 2"], scenes: ["1", "2"]))
+        t.tick(2)
+        XCTAssertFalse(t.main.setsMatch)
     }
 }
 
