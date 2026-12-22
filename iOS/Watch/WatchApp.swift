@@ -22,12 +22,3 @@ enum L {
     static let ja = Locale.preferredLanguages.first?.hasPrefix("ja") ?? false
     static func s(_ en: String, _ jp: String) -> String { ja ? jp : en }
 }
-
-/// 1.3 (A1 green LED): the old names point at the A1 palette in iOS/Shared/Theme.swift (the watch is always dark).
-extension Color {
-    static let tkOK = TK.accent
-    static let tkAccent = TK.blue
-    static let tkWarn = TK.yellow
-    static let tkDanger = TK.red
-    static let tkCell = TK.panel
-}
