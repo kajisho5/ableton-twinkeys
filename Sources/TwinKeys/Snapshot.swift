@@ -24,7 +24,12 @@ enum Snapshot {
         connected.heldNotes = [64, 67, 72]
         connected.isPaired = true
         connected.pairingCode = "K7MQ2-WX9TP"
-        // Connection row: one iPhone with its Apple Watch.
+        connected.lastPeerID = "b"
+        // Live answers on both Macs.
+        connected.liveConnected = true
+        connected.bridgeInstalled = true
+        connected.backupLiveConnected = true
+        // Remote row: one iPhone with its Apple Watch.
         connected.remoteClients = 1
         connected.remoteWatch = .reachable
 
@@ -33,6 +38,7 @@ enum Snapshot {
         mismatch.linkedPeerID = nil
         mismatch.link = .notConnected
         mismatch.heldNotes = []
+        mismatch.backupLiveConnected = nil
         mismatch.mismatchedPeers = ["b"]
 
         // No pairing code yet.
@@ -42,6 +48,13 @@ enum Snapshot {
         unpaired.mismatchedPeers = []
         unpaired.remoteClients = 0           // no iPhone can connect without a pairing code
         unpaired.remoteWatch = .absent
+
+        // Before connecting (all-mac-main.png, bottom left): two Macs in reach, the keyboard not allowed yet.
+        var setup = mismatch
+        setup.mismatchedPeers = []
+        setup.inputMonitoring = .denied
+        setup.remoteClients = 0
+        setup.remoteWatch = .absent
 
         var empty = ViewState()
         empty.inputMonitoring = .denied
@@ -62,13 +75,36 @@ enum Snapshot {
         cueBackup.link = .connected(name: "Main Stage Mac", latencyMs: 2)
         cueBackup.peers = [PeerInfo(id: "m", name: "Main Stage Mac", sends: true, receives: false)]
         cueBackup.linkedPeerID = "m"
+        cueBackup.lastPeerID = "m"
         cueBackup.lastCue = CueStatus(label: "↓", memo: "Next scene", note: 37, count: 12, delivery: .received, peerName: "Main Stage Mac")
         // The backup shows the main Mac's iPhone (it told it with the heartbeat).
         cueBackup.remoteClients = 0
         cueBackup.remoteWatch = .absent
         cueBackup.peerRemote = RemoteSummary(phones: 1, watch: .reachable)
+        // The main Mac stopped 12 s ago, seen on the backup.
+        var mainLost = cueBackup
+        mainLost.link = .connecting(name: "Main Stage Mac", attempt: 4)
+        mainLost.mainLost = true
+        mainLost.peerLostSeconds = 12
+        mainLost.backupLiveConnected = nil
+        mainLost.peerRemote = nil
+        mainLost.remoteClients = 1
+        mainLost.remoteWatch = .reachable
+        // The backup stopped, seen on the main Mac.
+        var backupLost = cue
+        backupLost.link = .connecting(name: "Backup Stage Mac", attempt: 3)
+        backupLost.peerLostSeconds = 8
+        backupLost.backupLiveConnected = nil
+        // Long names (30 characters) must not break the table.
+        var longNames = cue
+        let longName = "FOH Playback Rack B MacBook Pro"
+        longNames.link = .connected(name: longName, latencyMs: 2)
+        longNames.peers[0].name = longName
+        longNames.lastCue?.memo = "Act 2 Scene 4 Storm and Thunder"
+        longNames.cueKeys[1].memo = "Act 2 Scene 4 Storm and Thunder"
         var updateReady = cue
         updateReady.link = .notConnected; updateReady.linkedPeerID = nil; updateReady.lastCue = nil
+        updateReady.backupLiveConnected = nil
         updateReady.update = .ready(version: "1.0.1")
         var many = cue
         many.cueKeys = CueKey.adding(CueKey.alphanumericKeyCodes, to: CueKey.defaults)
@@ -78,35 +114,40 @@ enum Snapshot {
         let (deskReady, deskSwitched, deskMismatch) = deskSamples(backup: cueBackup)
 
         let shots: [(String, ViewState, CGSize)] = [
-            ("main", connected, CGSize(width: 560, height: 420)),
+            ("main", connected, Theme.mainWindow),
+            ("setup", setup, CGSize(width: 600, height: 560)),
+            ("main-lost", qlabLost(mainLost), CGSize(width: 600, height: 580)),
+            ("backup-lost", backupLost, CGSize(width: 600, height: 560)),
+            ("long-names", longNames, Theme.mainWindow),
             ("min-size", empty, Theme.minWindow),
             ("min-size-connected", connected, Theme.minWindow),
-            ("pairing-needed", unpaired, CGSize(width: 560, height: 420)),
-            ("pairing-mismatch", mismatch, CGSize(width: 560, height: 420)),
-            ("cue-main", cue, CGSize(width: 560, height: 520)),
-            ("cue-missing", cueMissing, CGSize(width: 560, height: 520)),
-            ("cue-backup", cueBackup, CGSize(width: 560, height: 520)),
+            ("pairing-needed", unpaired, CGSize(width: 600, height: 560)),
+            ("pairing-mismatch", mismatch, CGSize(width: 600, height: 560)),
+            ("cue-main", cue, CGSize(width: 600, height: 600)),
+            ("cue-missing", cueMissing, CGSize(width: 600, height: 600)),
+            ("cue-backup", cueBackup, CGSize(width: 600, height: 600)),
             ("cue-min-size", cue, Theme.minWindow),
-            ("update-ready", updateReady, CGSize(width: 560, height: 520)),
-            ("accessibility-needed", leaking, CGSize(width: 560, height: 520)),
+            ("update-ready", updateReady, CGSize(width: 600, height: 600)),
+            ("accessibility-needed", leaking, CGSize(width: 600, height: 600)),
             ("cue-many-keys", many, Theme.minWindow),
-            ("desk-backup", deskReady, CGSize(width: 560, height: 520)),
-            ("desk-switched", deskSwitched, CGSize(width: 560, height: 560)),
-            ("desk-mismatch", deskMismatch, CGSize(width: 560, height: 560)),
-            ("qlab-main", qlabSample(cue), CGSize(width: 560, height: 620)),
+            ("desk-backup", deskReady, CGSize(width: 600, height: 600)),
+            ("desk-switched", deskSwitched, CGSize(width: 600, height: 600)),
+            ("desk-mismatch", deskMismatch, CGSize(width: 600, height: 600)),
+            ("qlab-main", qlabSample(cue), CGSize(width: 600, height: 600)),
         ]
         for (suffix, language) in [("", AppLanguage.en), ("-ja", .ja)] {
             for (appearanceName, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 for (name, base, size) in shots {
                     var state = base
                     state.language = language
-                    if language == .ja, state.lastCue != nil { state.lastCue?.memo = "次のシーン" }
-                    if language == .ja, state.cueKeys.count > 1, !state.cueKeys[1].memo.isEmpty { state.cueKeys[1].memo = "次のシーン" }
+                    if language == .ja, state.lastCue?.memo == "Next scene" { state.lastCue?.memo = "次のシーン" }
+                    if language == .ja, state.cueKeys.count > 1, state.cueKeys[1].memo == "Next scene" { state.cueKeys[1].memo = "次のシーン" }
                     let file = dir.appendingPathComponent("\(name)-\(appearanceName)\(suffix).png")
                     renderWindow(state: state, size: size, appearance: appearance, to: file)
                 }
             }
         }
+        renderMacList(state: cue, to: dir)
         renderHelp(to: dir)
         renderMenuBarIcons(to: dir)
         renderDeskSettings(state: deskReady, to: dir)
@@ -117,7 +158,7 @@ enum Snapshot {
                 s.language = language
                 s.localAddresses = ["192.168.1.10"]
                 s.lastManualAddress = "192.168.1.20"
-                renderWindow(view: PairingSheet(state: s, actions: ViewActions()), size: CGSize(width: 440, height: 330),
+                renderWindow(view: PairingSheet(state: s, actions: ViewActions()), size: CGSize(width: 440, height: 350),
                              appearance: appearance, title: "TwinKeys",
                              to: dir.appendingPathComponent("sheet-pairing-\(appearanceName)\(suffix).png"))
                 renderWindow(view: ConnectByIPSheet(state: s, actions: ViewActions()), size: CGSize(width: 440, height: 270),
@@ -125,6 +166,7 @@ enum Snapshot {
                              to: dir.appendingPathComponent("sheet-ip-\(appearanceName)\(suffix).png"))
             }
         }
+        renderSettingsPages(to: dir)
     }
 
     /// Console sample (fictional names, IDs and address), seen on the backup Mac: a QL5 with four
@@ -202,26 +244,66 @@ enum Snapshot {
         return s
     }
 
+    /// The backup's view with QLab: the main Mac's QLab is not known any more.
+    static func qlabLost(_ base: ViewState) -> ViewState {
+        var s = qlabSample(base)
+        s.target = .both
+        s.qlabLast = nil                     // the main Mac gave the commands
+        s.peerQLab = nil
+        s.qlabBackup = nil
+        s.peerUnderstandsQLab = nil
+        return s
+    }
+
+    /// "Another Mac…" while linked.
+    static func renderMacList(state: ViewState, to dir: URL) {
+        for (suffix, language) in [("", AppLanguage.en), ("-ja", .ja)] {
+            for (appearanceName, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                var s = state
+                s.language = language
+                let view = MacList(state: s, actions: ViewActions(), showHelp: {}, openSheet: { _ in })
+                    .frame(width: 440).background(Theme.windowBackground).foregroundStyle(Theme.textPrimary)
+                renderWindow(view: view, size: CGSize(width: 440, height: 260), appearance: appearance, title: "TwinKeys",
+                             to: dir.appendingPathComponent("other-mac-\(appearanceName)\(suffix).png"))
+            }
+        }
+    }
+
     static func renderQLabSettings(state: ViewState, to dir: URL) {
         for (suffix, language) in [("", AppLanguage.en), ("-ja", .ja)] {
             for (appearanceName, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 var s = state
                 s.language = language
-                let view = Form { QLabSettingsSection(state: s) }.formStyle(.grouped)
-                renderWindow(view: view, size: CGSize(width: 640, height: 1300), appearance: appearance, title: "QLab",
+                let view = SettingsFrame(t: Strings(language), page: .constant(.qlab)) { SettingsForm { QLabSettingsSection(state: s) } }
+                renderWindow(view: view, size: CGSize(width: SettingsPage.windowSize.width, height: 1300), appearance: appearance, title: "QLab",
                              to: dir.appendingPathComponent("settings-qlab-\(appearanceName)\(suffix).png"))
             }
         }
     }
 
-    /// Settings > Console (Yamaha) with the sample, as in docs/design/mac-ql-dark.
+    /// The other pages of Settings. They need the app's own model (not started, so nothing is
+    /// connected) and follow the system language.
+    static func renderSettingsPages(to dir: URL) {
+        // The model opens a MIDI port and may save settings, so never on somebody's own Mac.
+        guard ProcessInfo.processInfo.environment["CI"] != nil else { return }
+        let model = AppModel.shared
+        let t = model.state.t
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            for (file, page) in [("cuekeys", SettingsPage.cueKeys), ("live", .live), ("general", .general)] {
+                renderWindow(view: SettingsView(model: model, page: page), size: SettingsPage.windowSize, appearance: appearance,
+                             title: page.title(t), to: dir.appendingPathComponent("settings-\(file)-\(name).png"))
+            }
+        }
+    }
+
+    /// Settings > Console (Yamaha) with the sample, as in docs/design/review-2026-12/all-mac-desk.png.
     static func renderDeskSettings(state: ViewState, to dir: URL) {
         for (suffix, language) in [("", AppLanguage.en), ("-ja", .ja)] {
             for (appearanceName, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 var s = state
                 s.language = language
-                let view = Form { DeskSettingsSection(state: s, actions: DeskSettingsActions()) }.formStyle(.grouped)
-                renderWindow(view: view, size: CGSize(width: 640, height: 1000), appearance: appearance, title: Strings(language).deskSection,
+                let view = SettingsFrame(t: Strings(language), page: .constant(.desk)) { DeskSettingsScroll(state: s, actions: DeskSettingsActions()) }
+                renderWindow(view: view, size: CGSize(width: SettingsPage.windowSize.width, height: 900), appearance: appearance, title: Strings(language).deskSection,
                              to: dir.appendingPathComponent("settings-desk-\(appearanceName)\(suffix).png"))
             }
         }

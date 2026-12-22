@@ -14,7 +14,7 @@ Unofficial third-party tool. Not affiliated with Ableton.
 
 1. On both Macs, open the TwinKeys .dmg and drag TwinKeys to Applications, then open it.
 2. When macOS asks about the local network, click Allow.
-3. On the main Mac, click Open System Settings… in the box at the top of the window and turn on TwinKeys under Input Monitoring. Come back and click Check Again.
+3. On the main Mac, click Open System Settings in the box in the window and turn on TwinKeys under Input Monitoring. Come back and click Check Again.
 4. On the main Mac, also turn on TwinKeys under Accessibility (System Settings > Privacy & Security > Accessibility). It is used to keep cue keys from other apps. Without it, the window shows a note.
 
 ## Pairing code (once)
@@ -39,13 +39,15 @@ Both Macs need the same pairing code. Only Macs with the same code can connect, 
 ## Connecting
 
 1. Open TwinKeys on both Macs.
-2. Check Send my keys on the main Mac and Receive notes on the backup Mac.
-3. When the other Mac appears under Nearby TwinKeys on the main Mac, click Connect.
-4. The top of the window shows Connected to … and the latency.
+2. Turn on only Send my keys on the main Mac, and only Receive notes on the backup Mac (Settings (⌘,) > Cue Keys > Sending and receiving).
+3. When the other Mac's name appears in the main Mac's window, click Connect.
+4. The two Macs are shown side by side, and the sentence at the top says "Both Macs are ready" or "The two Macs are connected". The delay is under the other Mac's name.
+
+"Both Macs are ready" appears only when everything the window can check was checked on both Macs. What the other Mac has not told is shown as "Unknown", and what cannot be checked as "Cannot be checked". Anything that needs attention has a yellow × and says what it is.
 
 If the other Mac is not listed, use Connect by IP Address… (⇧⌘K) and type its IP address. The other Mac shows its address under Settings > Pairing Code.
 
-If the network drops, TwinKeys reconnects by itself (every second at first, slowing to every 5 seconds).
+If the network drops, TwinKeys reconnects by itself (every second at first, slowing to every 5 seconds). To choose a different Mac while connected, click Another Mac… at the bottom.
 
 ## Cue keys
 
@@ -54,19 +56,20 @@ Choose the keys that fire cues in Settings (⌘,) > Cue Keys. ↑ ↓ ← → Sp
 - Click Add Key… and press the keys you want, one after another. Letters, digits, arrows, Space, F1–F12: any key works.
 - "Add A–Z and 0–9" adds all letters and digits at once.
 - Remove a key with "−" at the right of its row.
-- Give each key a memo (for example "Next scene"). It is shown under Last cue.
+- Give each key a memo (for example "Next scene"). It is shown as the name of the cue under Last cue.
 - Each cue key sends its own fixed note (MIDI channel 1, from C1 up, velocity 127). Removing other keys does not change the notes of the keys left, so Live's mappings keep working.
 - Keys are matched by position, not by letter: JIS and US keyboards give the same cue for the same key.
 - Holding a key down sends it once. Keys pressed with ⌘, ⌃, ⌥ or Shift are not sent.
-- While "Keep cue keys from other apps (recommended)" is on, cue keys do not reach other apps, Live included. Live on the main Mac then reacts only to TwinKeys' MIDI, exactly like the backup. Turn Key capture off (⌃⌘K) to use the arrows and the other keys normally.
+- While "Keep cue keys from other apps (recommended)" is on, cue keys do not reach other apps, Live included. Live on the main Mac then reacts only to TwinKeys' MIDI, exactly like the backup. Turn Key capture off (⌃⌘K, or in Settings > Cue Keys) to use the arrows and the other keys normally.
+- The switch in the Cue keys row of the window turns sending from this Mac on or off (the same as Send my keys in Settings).
 
 ## Last cue and the delivery check
 
-The Last cue box near the top of the window shows:
+The Last cue row shows the two Macs side by side:
 
-- The key, its memo, and "Cue n since connecting". The backup shows the same, so comparing the two numbers tells you both Macs are at the same cue. The count starts again after reconnecting.
-- **Reached the backup** (green ✓): the backup received the cue.
-- **No confirmation** (red): no answer came even after sending the cue again every 0.1 s for about 0.3 s. Check that the cue fired on the backup. It is not sent again after that, because a cue that starts late would do more harm.
+- The name of the cue (its memo), the key, and its number since connecting. The backup shows the same, so comparing the two numbers tells you both Macs are at the same cue. The count starts again after reconnecting.
+- **✓ Arrived**: the backup received the cue.
+- **× No confirmation** (yellow): no answer came even after sending the cue again every 0.1 s for about 0.3 s. Check that the cue fired on the backup. It is not sent again after that, because a cue that starts late would do more harm.
 - **Delivery cannot be checked**: the other Mac runs TwinKeys older than 1.0.0. Use 1.0.0 or later on both.
 
 Turn Key capture off (⌃⌘K) while typing in other apps.
@@ -83,7 +86,7 @@ Turn Key capture off (⌃⌘K) while typing in other apps.
 ## Updates
 
 - New versions are downloaded in the background (checked a minute after launch and every 6 hours).
-- When one is ready, a note appears at the top of the window. The app is replaced **only when TwinKeys quits**: never on its own during a show.
+- When one is ready, a note appears in the window. The app is replaced **only when TwinKeys quits**: never on its own during a show.
 - Restart Now is offered only while not connected.
 - The downloaded app is used only if it is signed by the same developer as the running one.
 - Turn automatic checks off in Settings > Updates. TwinKeys > Check for Updates… checks at any time.
@@ -91,15 +94,15 @@ Turn Key capture off (⌃⌘K) while typing in other apps.
 ## Menu bar
 
 - TwinKeys shows a keyboard icon in the menu bar: filled while connected, outlined while not, with "!" while reconnecting.
-- Its menu has All Notes Off, Connect, Key capture, Open TwinKeys, Settings, Open at Login, Check for Updates and Quit.
+- Its menu shows the state in one sentence, and has All Notes Off, Connect, Key capture, Open TwinKeys, Settings, Open at Login, Check for Updates and Quit.
 - Closing the window keeps TwinKeys running. Choose Quit TwinKeys (⌘Q) to stop it.
-- Settings > Menu Bar has Open at Login and Show only in the menu bar (both off to begin with).
+- Settings > General has Open at Login and Show only in the menu bar (both off to begin with).
 
 ## Stuck notes
 
-- The red All Notes Off button (⌃⌘P) stops every note on this Mac and the connected Mac.
+- The red All Notes Off button at the top right of the window (⌃⌘P) stops every note on this Mac and the connected Mac.
 - Quitting TwinKeys and clicking Disconnect also stop notes on both Macs.
-- A note whose note-off never arrives stops after 10 seconds (notes whose keys are still held keep playing). Change this in Settings; 0 turns it off. Even at 1–2 seconds, notes received from the other Mac wait at least 3 seconds.
+- A note whose note-off never arrives stops after 10 seconds (notes whose keys are still held keep playing). Change this in Settings > General; 0 turns it off. Even at 1–2 seconds, notes received from the other Mac wait at least 3 seconds.
 - When the network drops, only notes that came from the other Mac stop. Notes you are playing on the main Mac keep sounding.
 
 ## Controlling Live from an iPhone or iPad (TwinKeys Remote)
@@ -114,11 +117,11 @@ TwinKeys Remote controls both Lives from an iPhone or iPad: scenes and clips, pl
 
 ### On the Macs (both)
 
-1. Open TwinKeys Settings.
-2. Under Live, click **Install into Live**. This puts a small Live part (TwinKeysBridge) into Live's folder.
+1. Open TwinKeys Settings and choose Live on the left.
+2. Click **Install into Live**. This puts a small Live part (TwinKeysBridge) into Live's folder.
 3. Restart Live. In **Settings > Link, Tempo & MIDI**, choose **TwinKeysBridge** in a free **Control Surface** slot. Input and Output can stay at None.
-4. TwinKeys Settings shows **Live: Connected** when it works.
-5. On the main Mac, turn on **Allow TwinKeys Remote to connect** under iPhone and iPad (TwinKeys Remote).
+4. TwinKeys Settings > Live shows **Live: Connected** when it works.
+5. On the main Mac, turn on **Allow TwinKeys Remote to connect** in Settings > iPhone Remote.
 
 When you update TwinKeys, TwinKeysBridge is updated too (2.2 or later). If you are asked to restart Live, do it before the show.
 
@@ -128,7 +131,7 @@ When you update TwinKeys, TwinKeysBridge is updated too (2.2 or later). If you a
 2. If iOS asks to find devices on your local network, tap **Allow**.
 3. When the main Mac appears under **TwinKeys nearby**, tap **Connect**.
 4. The iPhone shows 4 digits and the Mac asks **Allow this iPhone?** with a code. Click **Allow** on the Mac only if the digits match.
-5. From then on the app connects when you open it. To take the permission back, click **Remove** under Allowed devices in the Mac's Settings.
+5. From then on the app connects when you open it. To take the permission back, click **Remove** under Allowed devices in the Mac's Settings > iPhone Remote.
 
 ### The screens
 
@@ -142,7 +145,7 @@ When you update TwinKeys, TwinKeysBridge is updated too (2.2 or later). If you a
 
 ### Checking both Macs
 
-- The Connections row at the top of the Mac window shows the other Mac (Live ✓ and latency), how many iPhones are connected, and their Apple Watch. On the backup Mac it says the iPhone is connected to the main Mac. Click it to open Settings.
+- The Mac window shows Live, QLab (when TwinKeys drives it) and the console (when on) of both Macs side by side. The Remote row shows how many iPhones are connected and their Apple Watch. On the backup Mac it says the iPhone is connected to the main Mac. Click the Remote row to open Settings.
 - On the iPhone, an Apple Watch mark appears next to the Mac's name in the top bar (green: connected, yellow: not reachable). Tap it to open Settings > Connection.
 - "Backup ✓ · Live ✓" in the top bar means the backup Mac and its Live both answer. With "Live ✗ no answer", check Live and TwinKeysBridge on the backup Mac.
 - When the two Macs have different sets open, a yellow bar "Backup's set differs" appears (on the Mac too). Tap it for the tracks and scenes that differ. Only track and scene counts and names are compared, and nothing is changed automatically.
@@ -216,11 +219,11 @@ The console settings are the same on both Macs: a change on one Mac is copied to
 
 1. Find the console's "For Mixer Control" IP address and connect both Macs to the same network as the console.
 2. Open Settings (⌘,) > Console (Yamaha) and check "Turn on the experimental feature".
-3. Choose the console model, type its IP address and click Check Connection. Green "Connected to QL5 · Reading fader levels" means levels are read; "The other Mac (name) is connected too" under it means the other Mac is connected to the console as well. Yellow "Levels cannot be read: raises to the set levels" means the channels go to each row's set level. Red means the console cannot be reached.
-4. Under Channel assignment, click "+ Add Row" and enter, row by row, the channel that carries this Mac's sound and the channel that carries the other Mac's. The table is written by Mac name, not by role ("Main Stage Mac Ch ⇄ Backup Stage Mac Ch"); on the other Mac the two columns swap places. Numbers are as on the console (from 1); numbers above the model's limit cannot be entered. An ST IN row moves L and R together.
+3. Choose the console model, type its IP address and click Check Connection. ✓ and "Connected to QL5 · Reading fader levels" mean levels are read; "Both Macs are connected" means the other Mac is connected to the console as well. A yellow × with "Levels cannot be read: raises to the set levels" means the channels go to each row's set level. A yellow × also tells when the console cannot be reached.
+4. Under Channel assignment, click "Add Row" and enter, row by row, the Main Ch (the channel that carries the main Mac's sound) and the Backup Ch. The Macs' names are under the headings. The channels belong to the Macs, so when the main Mac changes, the two columns swap places. Numbers are as on the console (from 1); numbers above the model's limit cannot be entered. An ST IN row moves L and R together.
 5. A table made before the other Mac was linked gets that Mac's column when they link.
-6. While levels are read, each row shows the level now of the channel of the Mac that is the main. Move a fader on the console and it changes right away.
-7. Choose When switching (After confirming, Automatically), the Fade time (Instant, 0.5 s, 1 s, 2 s) and "Pull the main channels to −∞".
+6. While levels are read, Level now in each row shows the level of the main Mac's channel. Move a fader on the console and it changes right away.
+7. Choose How to switch (After confirming, Automatically), the Fade time (Instant, 0.5 s, 1 s, 2 s) and "Pull the main channels to −∞".
 
 ### Switching
 
@@ -229,7 +232,7 @@ The console settings are the same on both Macs: a change on one Mac is copied to
 - **Automatically**: when the main Mac has not answered for 3 seconds, the Mac that is not the main switches only the console's faders, once (the Macs' roles still switch only by a person or an iPhone, as before). It may also move when the network drops for a moment, so choosing it asks first. It never moves the console when it is not connected or the levels are old.
 - After switching, the window says "Console switched (0.5 s)". The levels are read back from the console; any channel that did not end up where it should is shown in yellow.
 - "Restore the Console" makes the Mac that switched put its own channels back to their levels before the switch and the other Mac's channels back to theirs.
-- The Connections row at the top shows "Console QL5 ✓" on both Macs: green "Reading levels", yellow "Raises to set levels" or "Not connected".
+- The window has a "Console QL5" row on both Macs: "Reading levels" when all is well, or a yellow × with "Raises to set levels", "Not connected" and so on.
 
 ### Trying it without a console
 
@@ -266,7 +269,7 @@ Each Mac's TwinKeys sends OSC to the QLab on its own Mac only (TCP 127.0.0.1:530
 1. Open the same workspace file on both Macs (the two are matched by cue number).
 2. In QLab's Workspace Settings → Network → OSC Access, check the passcode (4 digits) and its permissions. TwinKeys needs "view" and "control" ("edit" is not needed).
 3. On both Macs, open TwinKeys' Settings (⌘,) → QLab and set "TwinKeys drives" to QLab or Both. The default is Ableton Live, which leaves QLab alone.
-4. Wait for the green "Connected to QLab 5.6.5". With several workspaces open, choose one. Type the passcode and click Save (it goes into this Mac's keychain and is never sent to the other Mac).
+4. Wait for ✓ and "Connected to QLab 5.6.5". With several workspaces open, choose one. Type the passcode and click Save (it goes into this Mac's keychain and is never sent to the other Mac).
 5. Under "Cue key → QLab action", choose for each key: GO, Next, Previous, Panic, Stop, GO cue number, or None. By default Space = GO, ↓ = Next, ↑ = Previous, Esc = Panic.
 6. Set up the other Mac the same way (differences show in yellow under "The two QLabs").
 
@@ -278,7 +281,7 @@ With "QLab" only, cue keys send no MIDI notes (if QLab's Workspace MIDI is also 
 - "Move the backup's playhead to the main's" (on by default): each time the main's playhead moves, the backup moves to the cue with the same number.
 - "No GO when “next” differs from what the iPhone showed" (on by default): right after someone moved the playhead on the Mac, a GO from the iPhone plays nothing unexpected. "QLab's next cue changed" shows; check, then press again.
 - If the main Mac's QLab is not connected, GO is not sent to the backup either (so that only one Mac never plays). Panic and Stop are still sent.
-- The delivery check works as for cues: resent every 0.1 s, and red "No answer from the backup" after 0.3 s without an answer.
+- The delivery check works as for cues: resent every 0.1 s, and a yellow × with "No answer from the backup" after 0.3 s without an answer.
 - Cues without a number cannot be matched between the Macs: move to them with Next / Previous.
 
 ### iPhone and Apple Watch (QLab mode)

@@ -4,26 +4,19 @@ import TwinKeysCore
 
 /// Text for cue keys, the delivery check, updates and the menu bar (1.0.0).
 extension Strings {
-    // MARK: Last cue panel
+    // MARK: Last cue
     var lastCue: String { s("Last cue", "直前のキュー") }
-    var receivedCue: String { s("Received cue", "受け取ったキュー") }
     var noCueYet: String { s("No cue yet. Press a cue key.", "まだキューを叩いていません。キューのキーを押すと出ます。") }
     var noCueReceivedYet: String { s("No cue received yet.", "まだキューを受け取っていません。") }
     func cueCount(_ n: Int) -> String { s("Cue \(n) since connecting", "接続してから \(n) 回目") }
-    var deliveredToBackup: String { s("Reached the backup", "バックアップに届きました") }
-    var waitingForBackup: String { s("Waiting for the backup…", "バックアップの返事を待っています…") }
     var notConfirmed: String { s("No confirmation", "届いた確認がありません") }
     var notConfirmedDetail: String { s("Check that this cue fired on the backup.", "バックアップでこのキューが出ているか確かめてください") }
     var cannotConfirm: String { s("Delivery cannot be checked", "届いたかは確認できません") }
     var cannotConfirmDetail: String { s("The other Mac runs TwinKeys older than 1.0.0", "相手の TwinKeys が 1.0.0 より前です") }
     var cueNotConnected: String { s("Not connected", "接続していません") }
     var cueNotConnectedDetail: String { s("Only this Mac got the cue.", "この Mac だけにキューが出ました") }
-    var receivedFromMain: String { s("Received from the main Mac", "メインから受け取りました") }
-    func cueAccessibility(_ label: String, _ memo: String, _ status: String) -> String {
-        s("Last cue \(label) \(memo). \(status)", "直前のキュー \(label) \(memo)。\(status)")
-    }
 
-    // MARK: Mode section
+    // MARK: Cue keys
     var cueKeysTitle: String { s("Cue keys", "キューのキー") }
     var cueKeysNone: String { s("No cue keys. Add them in Settings.", "キューのキーがありません。設定で追加できます。") }
     var cueKeysChange: String { s("Change in Settings (⌘,)", "設定（⌘,）で変更") }
@@ -134,7 +127,6 @@ extension Strings {
     }
 
     // MARK: 2.3 switching to the backup
-    var mainLostTitle: String { s("⚠ When the main Mac has stopped", "⚠ メインの Mac が止まったときは") }
     var mainLostMessage: String {
         s("Make this Mac the main to fire the cues from this Mac's keyboard.",
           "この Mac をメインにすると、この Mac のキーボードでキューを出せます。")
@@ -157,22 +149,11 @@ extension Strings {
           "相手の Mac とつながっているときだけ使えます（相手にメインに戻ったことを伝えるため）。")
     }
 
-    // MARK: Connection row (docs/design-links.md)
-    var linkSection: String { s("Connections", "つながり") }
+    // MARK: Remote row (docs/design-links.md)
     var linkOtherMac: String { s("Other Mac", "相手の Mac") }
-    var linkLiveOK: String { s("Live ✓", "Live ✓") }
-    var linkLiveNo: String { s("Live ✗", "Live ✗") }
-    func linkPhones(_ n: Int) -> String { s("iPhone (\(n))", "iPhone（\(n)台）") }
+    func linkPhones(_ n: Int) -> String { s(n == 1 ? "1 iPhone" : "\(n) iPhones", "iPhone \(n)台") }
     func linkPhonesOnMain(_ n: Int) -> String { s("iPhone connected to the main Mac (\(n))", "iPhone はメインの Mac に接続中（\(n)台）") }
-    var linkNoPhone: String { s("No iPhone", "iPhone なし") }
-    var linkAccepting: String { s("(accepting)", "（受け付けはオン）") }
-    var linkViaPhone: String { s("via iPhone", "iPhone 経由") }
-    var linkWatchNotReachable: String { s("Not reachable", "届きません") }
-    var linkOpensSettings: String { s("Opens Settings (allowed devices)", "「設定」の「許可した端末」を開きます") }
-    func linkAccessibility(_ chips: [LinkChip]) -> String {
-        let items = chips.map { "\($0.title), \($0.detail)" }
-        return s("Connections: ", "つながり：") + items.joined(separator: s(". ", "。"))
-    }
+    var linkOpensSettings: String { s("Opens Settings (the allowed devices are under iPhone Remote)", "「設定」を開きます（許可した端末は「iPhone リモコン」にあります）") }
 
     // MARK: 2.1 set check
     var peerLiveOK: String { s("Other Mac's Live ✓", "相手の Live ✓") }
