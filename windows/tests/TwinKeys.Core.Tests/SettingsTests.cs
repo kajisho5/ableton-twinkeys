@@ -77,11 +77,14 @@ public class SettingsTests : IDisposable
         var store = new SettingsStore(dir);
         store.Save(new AppSettings { SendKeys = false, ManualAddress = "192.168.1.20" });
         var before = File.ReadAllText(store.SettingsFile);
+        int waited = 0;
+        store.Wait = ms => waited += ms;
         using (new FileStream(store.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var (s, broken) = store.Load();
             Assert.Null(broken);
             Assert.True(store.IsLocked);
+            Assert.InRange(waited, 500, 1000);   // a short start, not a hang
             Assert.True(s.SendKeys);   // defaults for now
         }
         Assert.False(store.TrySave(new AppSettings()));   // a change in this session must not replace the real settings
@@ -96,7 +99,8 @@ public class SettingsTests : IDisposable
         var store = new SettingsStore(dir);
         store.Save(new AppSettings { ManualAddress = "192.168.1.20" });
         var hold = new FileStream(store.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        new Thread(() => { Thread.Sleep(250); hold.Dispose(); }) { IsBackground = true }.Start();
+        int waits = 0;
+        store.Wait = _ => { if (++waits == 3) hold.Dispose(); };
         Assert.Equal("192.168.1.20", store.Load().Settings.ManualAddress);
         Assert.False(store.IsLocked);
         Assert.True(store.TrySave(new AppSettings()));

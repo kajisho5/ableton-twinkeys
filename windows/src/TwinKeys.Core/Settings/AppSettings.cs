@@ -213,6 +213,8 @@ public sealed class SettingsStore(string directory)
     public bool IsLocked { get; private set; }
     /// <summary>How often and how long (ms) to wait for a file another program holds.</summary>
     private const int OpenTries = 10, OpenWait = 100;
+    /// <summary>Waits that many ms (tests do not really wait).</summary>
+    internal Action<int> Wait { get; set; } = Thread.Sleep;
     public string LogsDirectory => Path.Combine(Directory, "Logs");
 
     public static string DefaultDirectory =>
@@ -223,7 +225,7 @@ public sealed class SettingsStore(string directory)
     {
         if (File.Exists(SettingsFile))
         {
-            if (ReadWithRetry(SettingsFile) is not byte[] bytes)
+            if (ReadWithRetry(SettingsFile, Wait) is not byte[] bytes)
             {
                 IsLocked = true;
                 return (new AppSettings(), null);
@@ -247,7 +249,9 @@ public sealed class SettingsStore(string directory)
     }
 
     /// <summary>The file's bytes; waits up to a second while another program holds it. Null: it could not be opened.</summary>
-    public static byte[]? ReadWithRetry(string file)
+    public static byte[]? ReadWithRetry(string file) => ReadWithRetry(file, Thread.Sleep);
+
+    private static byte[]? ReadWithRetry(string file, Action<int> wait)
     {
         for (int i = 1; ; i++)
         {
@@ -255,7 +259,7 @@ public sealed class SettingsStore(string directory)
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (i >= OpenTries) return null;
-                Thread.Sleep(OpenWait);
+                wait(OpenWait);
             }
         }
     }
