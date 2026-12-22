@@ -221,7 +221,7 @@ struct MixerView: View {
     }
     @State private var mode: Mode = .volume
     /// Fader position when the current drag started (per track), and the mode it started in.
-    @State private var dragStart: [Int: (mode: Mode, value: Double)] = [:]
+    @State private var dragStart: [Int: (mode: Mode, value: Double, at: CGPoint)] = [:]
 
     /// Volume and Pan always; a send only when some track has it (the set has that many return tracks).
     private var modes: [Mode] {
@@ -368,9 +368,11 @@ struct MixerView: View {
                 // Moves from where the fader is (never jumps to the finger), and only for an upward or
                 // downward drag, so a sideways swipe to scroll the mixer does not touch any fader.
                 .gesture(DragGesture(minimumDistance: 6).onChanged { d in
-                    if dragStart[i] == nil {
+                    // A drag the system cut off (Notification Center...) never ends: a new touch point is a new drag.
+                    if dragStart[i]?.at != d.startLocation {
+                        dragStart[i] = nil
                         guard let value, abs(d.translation.height) > abs(d.translation.width) else { return }
-                        dragStart[i] = (mode: mode, value: value)
+                        dragStart[i] = (mode: mode, value: value, at: d.startLocation)
                     }
                     // A drag that began in another mode does nothing more (it must not jump this control).
                     guard let start = dragStart[i], start.mode == mode else { return }

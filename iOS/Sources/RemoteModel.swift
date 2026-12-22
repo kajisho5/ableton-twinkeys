@@ -59,7 +59,13 @@ final class RemoteModel: ObservableObject {
     /// 2.3: the main screen stays up when the link drops (stale data is better than the pairing
     /// screen mid-show). Set at the first welcome; cleared when choosing another Mac.
     @Published var wasConnected = false
-    /// When the link to the Mac was lost (nil while connected).
+    /// The pane shown on the main screen. `-pane mixer` etc. picks the first one (screenshots on CI).
+    @Published var pane: Pane = {
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-pane"), i + 1 < a.count, let p = Pane(rawValue: a[i + 1]) { return p }
+        return .session
+    }()
+    /// When the Mac was last heard, once it has stopped answering (nil while it answers).
     @Published var lostAt: Date?
     /// The iPhone switched to the backup Mac and asked it to be the main.
     @Published var switchedToBackup = false
@@ -92,6 +98,16 @@ final class RemoteModel: ObservableObject {
     private var pingTimer: Timer?
     /// When anything last arrived from the Mac (a dead Wi-Fi link gives no error for minutes).
     private var lastHeard = Date()
+    /// Silence after which the Mac counts as not answering: the banner shows and GO is not sent.
+    static let silenceLimit: TimeInterval = 3
+    /// Silence after which the connection is given up and made again.
+    static let dropLimit: TimeInterval = 7
+    /// The Mac whose Live and QLab state is shown (another Mac's state must not stay on screen).
+    private var stateMac: String?
+    /// The last GO, from the iPhone or the watch: one guard for both against double presses.
+    private var lastGo = Date.distantPast
+    /// Watch commands waiting for the Mac's result: nil error = it ran.
+    private var waitingResults: [Int: (String?) -> Void] = [:]
     /// Continuous controls (faders, tempo): the last value sent and when, plus the newest one waiting.
     private var lastContinuous: [String: (value: Double, at: Date)] = [:]
     private var pendingContinuous: [String: LiveCommand] = [:]
@@ -160,10 +176,21 @@ final class RemoteModel: ObservableObject {
         guard !demo else { return }
         startBrowsing()
         switch phase {
-        case .connected: ping()
+        case .connected:
+            // Suspended for a while: the Mac has closed the link. Connect again now, not after a timeout.
+            if Date().timeIntervalSince(lastHeard) > Self.dropLimit { reconnectNow() } else { ping() }
         case .searching: autoConnect()
+        case .failed(let why) where why != "code": reconnectNow()
         default: break
         }
+    }
+
+    private func reconnectNow() {
+        if wasConnected, lostAt == nil { lostAt = lastHeard }
+        disconnect()
+        phase = .searching
+        startBrowsing()
+        autoConnect()
     }
 
     /// Reconnect to the Mac used last time as soon as it is seen.
@@ -213,11 +240,17 @@ final class RemoteModel: ObservableObject {
     }
 
     func disconnect() {
-        connection?.cancel(); connection = nil; session = nil
+        // Not `cancel()`: that still delivers what waits to be sent, so a GO pressed while the network was
+        // stuck would play seconds later.
+        connection?.forceCancel(); connection = nil; session = nil
+        let waiting = waitingResults
+        waitingResults = [:]
+        waiting.values.forEach { $0("unconfirmed") }
         probePing = nil
         pingTimer?.invalidate(); pingTimer = nil
         pendingContinuous = [:]; lastContinuous = [:]
-        UIApplication.shared.isIdleTimerDisabled = false
+        // Stay awake through a drop in a show: that is when the operator must see the screen.
+        UIApplication.shared.isIdleTimerDisabled = wasConnected
     }
 
     /// Forget the Mac and search again (or after the main Mac failed: pick the backup).
@@ -242,7 +275,7 @@ final class RemoteModel: ObservableObject {
             if switchedToBackup { switchedToBackup = false; lastResult = "old_mac" }
             if let mac = macs.first(where: { $0.id == m }) { connect(mac); return }
         }
-        if lostAt == nil, wasConnected { lostAt = Date() }
+        if lostAt == nil, wasConnected { lostAt = lastHeard }
         phase = .failed(why)
         // A wrong pairing code does not fix itself: wait until a new code is saved.
         if why == "code" { return }
@@ -280,6 +313,7 @@ final class RemoteModel: ObservableObject {
     private func handle(_ e: RemoteSession.Event, _ c: NWConnection, _ s: RemoteSession) {
         guard connection === c else { return }
         lastHeard = Date()
+        if lostAt != nil, case .connected = phase { lostAt = nil }
         switch e {
         case let .serverHello(_, code):
             // First sealed message proves our device key; the Mac then checks the approval.
@@ -291,6 +325,11 @@ final class RemoteModel: ObservableObject {
             switch m {
             case let .waitingForApproval(code): phase = .waitingForApproval(code: code)
             case let .welcome(name, features):
+                // Another Mac: nothing of the last one may stay. The same Mac: it sends QLab's state again
+                // only while it drives QLab, so what is kept would hide that it changed to Live.
+                if stateMac != chosenMac { live = LiveState(); status = nil }
+                stateMac = chosenMac
+                qlabStatus = nil; qlabCues = []
                 phase = .connected(name)
                 wasConnected = true
                 lostAt = nil
@@ -319,14 +358,20 @@ final class RemoteModel: ObservableObject {
                 } else {
                     sendWatch()
                 }
-                pingTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                    Task { @MainActor in
+                let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated {
                         guard let self else { return }
-                        // Nothing heard for 7 s (pings are answered every 2 s): the link is gone.
-                        if Date().timeIntervalSince(self.lastHeard) > 7 { self.fail("timeout"); return }
+                        let silent = Date().timeIntervalSince(self.lastHeard)
+                        // Every ping is answered: a few seconds of silence mean trouble. The link itself is kept
+                        // a little longer, since a short Wi-Fi gap mends without connecting again.
+                        if silent > Self.dropLimit { self.fail("timeout"); return }
+                        if silent > Self.silenceLimit, self.lostAt == nil { self.lostAt = self.lastHeard }
                         self.ping()
                     }
                 }
+                // .common: a finger resting on a list must not stop the pings (the Mac would drop the iPhone).
+                RunLoop.main.add(timer, forMode: .common)
+                pingTimer = timer
             case .denied: phase = .denied; disconnect()
             case let .update(u):
                 live.apply(u)
@@ -345,6 +390,7 @@ final class RemoteModel: ObservableObject {
                 qlabStatus = st
                 qlabStatusAt = Date()
             case let .result(rid, ok, err, backup) where qlabIDs.contains(rid):
+                waitingResults.removeValue(forKey: rid)?(ok ? nil : err ?? "qlab_error")
                 qlabIDs.remove(rid)
                 lastBackup = backup
                 if !ok {
@@ -354,6 +400,7 @@ final class RemoteModel: ObservableObject {
                     lastResult = "qlab_backup_" + backup
                 }
             case let .result(rid, ok, err, backup):
+                waitingResults.removeValue(forKey: rid)?(ok ? nil : err ?? "error")
                 lastBackup = backup
                 // Fader and tempo moves: no banner per step (the top bar shows the backup's Live).
                 if continuousIDs.remove(rid) != nil, ok { break }
@@ -401,6 +448,52 @@ final class RemoteModel: ObservableObject {
 
     var isConnected: Bool { if case .connected = phase { return true }; return demo }
 
+    /// The main screen stays up through drops in a show. (Waiting for approval shows the pairing
+    /// screen: it has the 4-digit code.)
+    var showsMain: Bool {
+        switch phase {
+        case .connected: return true
+        case .failed(let why): return wasConnected && why != "code"
+        case .connecting, .searching: return wasConnected
+        default: return false
+        }
+    }
+
+    /// The Mac answered a moment ago, so what is sent now arrives now. Read from the clock: after the
+    /// app was suspended, `phase` still says connected.
+    var macAnswers: Bool { demo || (isConnected && Date().timeIntervalSince(lastHeard) <= Self.silenceLimit) }
+
+    /// False, with a failure tap and a banner, when a command would not reach the Mac now.
+    private func ready() -> Bool {
+        if macAnswers { return true }
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        lastResult = "not_sent"
+        return false
+    }
+
+    /// All Notes Off, Panic and Stop: tried as long as there is a link, however quiet the Mac is.
+    private func readyToStop() -> Bool {
+        guard !macAnswers else { return true }
+        guard isConnected, session != nil else { return ready() }
+        lastResult = "not_confirmed"
+        return true
+    }
+
+    /// Calls `done` with the Mac's result for the command `id` (nil: it ran), or "unconfirmed" after `limit`.
+    private func waitForResult(_ id: Int, limit: TimeInterval, _ done: @escaping (String?) -> Void) {
+        waitingResults[id] = done
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
+            self?.waitingResults.removeValue(forKey: id)?("unconfirmed")
+        }
+    }
+
+    /// One GO per press, wherever it is pressed: a second within 0.5 s is ignored.
+    private func passGoGuard() -> Bool {
+        guard Date().timeIntervalSince(lastGo) >= GoView.goGuard else { return false }
+        lastGo = Date()
+        return true
+    }
+
     func run(_ cmd: LiveCommand) {
         // Locked: say so instead of doing nothing.
         guard !locked || !lockScope.blocks(cmd) else { lastResult = "locked"; return }
@@ -425,6 +518,7 @@ final class RemoteModel: ObservableObject {
             sendContinuous(cmd, key, value: value)
             return
         }
+        guard cmd.isStop ? readyToStop() : ready() else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         nextID += 1
         send(.commandAt(id: nextID, cmd, structure: live.song.structure))
@@ -449,14 +543,19 @@ final class RemoteModel: ObservableObject {
     }
 
     /// GO: launch `scene` on both Macs and select the next one (never stopped by the show lock).
-    func go(scene: Int) {
+    /// `done` (the watch): nil when it ran, "guard" for an ignored double press, otherwise why not.
+    func go(scene: Int, done: ((String?) -> Void)? = nil) {
+        guard passGoGuard() else { done?("guard"); return }
+        guard ready() else { done?("offline"); return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
         if demo {
             applyDemo(.fireScene(scene))
             if scene + 1 < live.scenes.count { applyDemo(.selectScene(scene + 1)) }
+            done?(nil)
             return
         }
         nextID += 1
+        if let done { waitForResult(nextID, limit: 2, done) }
         send(.go(id: nextID, scene: scene, structure: live.song.structure))
     }
 
@@ -467,6 +566,7 @@ final class RemoteModel: ObservableObject {
 
     func cue(_ keycode: UInt16) {
         if locked, lockScope.contains(.cues) { lastResult = "locked"; return }
+        guard ready() else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         nextID += 1
         send(.cue(id: nextID, keycode: keycode))
@@ -498,25 +598,32 @@ final class RemoteModel: ObservableObject {
 
     /// GO, Panic, the playhead and Stop on both Macs' QLab. GO, Panic and the playhead work under the
     /// show lock; Stop is held back when the lock stops "Stop".
-    func qlab(_ cmd: QLabCommand) {
-        if cmd.action == .hardStop, locked, lockScope.contains(.stops) { lastResult = "locked"; return }
+    func qlab(_ cmd: QLabCommand, done: ((String?) -> Void)? = nil) {
+        if cmd.action == .hardStop, locked, lockScope.contains(.stops) { lastResult = "locked"; done?("locked"); return }
+        let stops = cmd.action == .panic || cmd.action == .hardStop
+        guard stops ? readyToStop() : ready() else { done?("offline"); return }
         switch cmd.action {
         case .go, .goCue: UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
         case .panic, .hardStop: UINotificationFeedbackGenerator().notificationOccurred(.warning)
         default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
-        if demo { applyDemoQLab(cmd); return }
-        guard compat.understands(RemoteFeature.qlab) else { lastResult = "old_mac_qlab"; return }
+        if demo { applyDemoQLab(cmd); done?(nil); return }
+        guard compat.understands(RemoteFeature.qlab) else { lastResult = "old_mac_qlab"; done?("old_mac_qlab"); return }
         nextID += 1
         qlabIDs.insert(nextID)
-        if qlabIDs.count > 100 { qlabIDs.removeAll() }
+        if qlabIDs.count > 100 { qlabIDs = [nextID] }
+        if let done { waitForResult(nextID, limit: 2, done) }
         send(.qlab(id: nextID, cmd))
     }
 
     /// GO with the cue the iPhone shows as next (the Mac refuses it if QLab's next changed meanwhile).
-    func qlabGo() { qlab(QLabCommand(action: .go, expect: qlabNext?.number ?? qlabStatus?.playheadNumber)) }
+    func qlabGo(done: ((String?) -> Void)? = nil) {
+        guard passGoGuard() else { done?("guard"); return }
+        qlab(QLabCommand(action: .go, expect: qlabNext?.number ?? qlabStatus?.playheadNumber), done: done)
+    }
 
     func allNotesOff() {
+        guard readyToStop() else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         nextID += 1
         send(.allNotesOff(id: nextID))
@@ -742,5 +849,15 @@ enum Keychain {
         var out: AnyObject?
         let st = SecItemCopyMatching(q as CFDictionary, &out)
         return (st == errSecSuccess ? out as? Data : nil, st)
+    }
+}
+
+private extension LiveCommand {
+    /// Makes things stop: worth sending even when the Mac has gone quiet.
+    var isStop: Bool {
+        switch self {
+        case .stop, .stopAll, .stopTrack: return true
+        default: return false
+        }
     }
 }

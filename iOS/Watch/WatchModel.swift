@@ -226,6 +226,9 @@ final class WatchModel: NSObject, ObservableObject {
         case "noApp", "unreachable": return L.s("Can't reach TwinKeys Remote. Open it on the iPhone.", "iPhone に届きません。TwinKeys Remote を開いてください")
         case "locked": return L.s("Show lock is on", "本番ロック中です")
         case "structure_changed": return L.s("Live's scenes changed. Press again.", "Live のシーンが変わりました。もう一度押してください")
+        case "unconfirmed": return L.s("Not confirmed. Check the sound and “next” before pressing again.", "動いたか確認できません。音と「次」を確かめてください")
+        case "not_sent": return L.s("Not sent: the Mac is not answering", "送っていません。Mac が応答していません")
+        case "not_confirmed": return L.s("Sent, but the Mac is not answering", "送りましたが、Mac が応答していません")
         case "late": return L.s("Live ran it late. Do not press again.", "Live で遅れて動きました。押し直さないでください")
         case "no_answer": return L.s("No answer from Live. Check Live first.", "Live から返事がありません。Live を確かめてください")
         case "backup_failedLive", "backup_noLive", "backup_missing":
@@ -258,8 +261,12 @@ final class WatchModel: NSObject, ObservableObject {
         session.sendMessage([WatchWire.commandKey: data], replyHandler: { reply in
             then(reply[WatchWire.okKey] as? Bool ?? false, reply[WatchWire.errorKey] as? String,
                  WatchWire.decode(WatchState.self, reply[WatchWire.stateKey]))
-        }, errorHandler: { _ in
-            then(false, "unreachable", nil)
+        }, errorHandler: { error in
+            // Only these say that nothing was sent. Any other error (a lost answer) leaves it open: the
+            // iPhone may have run it, and "can't reach" would invite a second press that skips a cue.
+            let unsent: [WCError.Code] = [.notReachable, .sessionNotActivated, .deviceNotPaired, .watchAppNotInstalled, .sessionNotSupported]
+            let code = (error as? WCError)?.code
+            then(false, code.map(unsent.contains) == true ? "unreachable" : "unconfirmed", nil)
         })
     }
 

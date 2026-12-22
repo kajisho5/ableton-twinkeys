@@ -6,7 +6,6 @@ import TwinKeysCore
 /// Works while the show lock is on (scene launch and selection are allowed then).
 struct GoView: View {
     @EnvironmentObject var model: RemoteModel
-    @State private var lastGo = Date.distantPast
     /// Landscape iPhone: little height, so smaller cards.
     @State private var tight = false
     /// A second GO within this time is ignored (a double tap must not skip a cue).
@@ -167,8 +166,7 @@ struct GoView: View {
     }
 
     private func go() {
-        guard Date().timeIntervalSince(lastGo) >= Self.goGuard, let sc = next else { return }
-        lastGo = Date()
+        guard let sc = next else { return }
         model.go(scene: sc.index)
     }
 }

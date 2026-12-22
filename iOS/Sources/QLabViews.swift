@@ -48,7 +48,6 @@ private func leftText(_ s: Double) -> String { formatTimeLeft(s) }
 struct QLabGoView: View {
     @EnvironmentObject var model: RemoteModel
     @State private var tight = false
-    @State private var lastGo = Date.distantPast
 
     var body: some View {
         GeometryReader { geo in
@@ -258,9 +257,6 @@ struct QLabGoView: View {
     }
 
     private func go() {
-        // A second GO within 0.5 s is ignored here too (the Mac merges any within 0.3 s).
-        guard Date().timeIntervalSince(lastGo) >= GoView.goGuard else { return }
-        lastGo = Date()
         model.qlabGo()
     }
 }
@@ -422,12 +418,25 @@ struct QLabTopBarItems: View {
     @EnvironmentObject var model: RemoteModel
     var compact: Bool
 
+    /// A display window never shrinks, so a long name must be cut here: it would push PANIC and the show
+    /// lock off the screen. Full-width characters count as two.
+    static func short(_ s: String?, _ limit: Int) -> String {
+        guard let s, !s.isEmpty else { return "—" }
+        var width = 0, out = ""
+        for ch in s {
+            width += ch.isASCII ? 1 : 2
+            if width > limit { return out + "…" }
+            out.append(ch)
+        }
+        return out
+    }
+
     var body: some View {
         let st = model.qlabStatus
         HStack(spacing: 8) {
             if !compact {
                 DisplayWindow(title: "WORKSPACE") {
-                    Text(st?.workspaceName ?? "—").font(TK.mono(.headline)).foregroundStyle(TK.read).lineLimit(1)
+                    Text(Self.short(st?.workspaceName, 12)).font(TK.mono(.headline)).foregroundStyle(TK.read).lineLimit(1)
                 }
                 DisplayWindow(title: "RUNNING") {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -436,7 +445,7 @@ struct QLabTopBarItems: View {
                     }
                 }
                 DisplayWindow(title: "LIST") {
-                    Text(st?.listName ?? "—").font(TK.mono(.headline)).foregroundStyle(TK.read).lineLimit(1)
+                    Text(Self.short(st?.listName, 9)).font(TK.mono(.headline)).foregroundStyle(TK.read).lineLimit(1)
                 }
             }
         }

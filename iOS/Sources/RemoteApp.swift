@@ -77,15 +77,9 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            switch model.phase {
-            case .connected: MainView()
-            // Lost the link during a show: keep the main screen (with the switch-to-backup banner).
-            case .failed(let why) where model.wasConnected && why != "code": MainView()
-            // (Waiting for approval shows the pairing screen: it has the 4-digit code.)
-            case .connecting, .searching:
-                if model.wasConnected { MainView() } else { PairView() }
-            default: PairView()
-            }
+            // One MainView for every phase of a show: written once per phase, SwiftUI would rebuild it at
+            // each drop and reconnect, which closes the switch-to-backup sheet under the finger.
+            if model.showsMain { MainView() } else { PairView() }
         }
         .background(Color.tkBG.ignoresSafeArea())
         // 1.3: always the dark A1 look, also with the iPhone in Light Mode. The app is used on dark

@@ -19,8 +19,7 @@ iPhone の Safari で、App Store Connect（アップストア コネクト。Ap
 
 ### A-1. 動かし方
 
-- いまの作業ブランチ（`claude/new-session-k8s13h`）では：`iOS/appstore-request.txt` に1行足して push すると動きます（例：`2026-11-13 1.2.1 build 7 for App Review`）。
-- main に入ったあとは：GitHub の Actions →「appstore-prepare」→「Run workflow」。バージョン（1.2.1）、ビルド番号（7）、値段（1000）を変えられます。
+- GitHub の Actions →「appstore-prepare」→「Run workflow」。バージョン（1.2.1）、ビルド番号（7）、値段（1000）を変えられます。
 - 結果は、その実行の「Prepare the App Store version」の記録に出ます。項目ごとに **OK**（できた）・**skipped**（できなかったが、理由と次にやることを表示）・**failed**（失敗）が出て、最後に「手でやること」の一覧が出ます。failed があるときだけ、実行が赤（失敗）になります。
 - 鍵は TestFlight と同じ（`ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8_BASE64`）。電話番号などの個人の情報は、記録に出しません。
 

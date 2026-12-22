@@ -29,12 +29,12 @@ enum Pane: String, CaseIterable, Identifiable {
 /// Main screen. The layout follows the space available (see `LayoutClass`).
 struct MainView: View {
     @EnvironmentObject var model: RemoteModel
-    /// `-pane mixer` etc. picks the first pane (screenshots on CI).
-    @State private var pane: Pane = {
-        let a = ProcessInfo.processInfo.arguments
-        if let i = a.firstIndex(of: "-pane"), i + 1 < a.count, let p = Pane(rawValue: a[i + 1]) { return p }
-        return .session
-    }()
+    /// Kept in the model: the pane must stay where it was after the link drops and comes back
+    /// (Session has launch buttons where GO has none).
+    private var pane: Pane {
+        get { model.pane }
+        nonmutating set { model.pane = newValue }
+    }
     /// The Apple Watch mark in the top bar asks Settings to scroll to "Connection".
     @State private var showConnection = false
 
@@ -58,7 +58,7 @@ struct MainView: View {
             let pane = shown
             VStack(spacing: 0) {
                 TopBar(compact: lc == .narrowPortrait, openConnection: openConnection)
-                if !model.isConnected && model.wasConnected { MainLostBanner() }
+                if model.wasConnected, !model.isConnected || model.lostAt != nil { MainLostBanner() }
                 if model.switchedToBackup && model.isConnected { SwitchedBanner() }
                 if model.isConnected, let d = model.status?.setDiff { SetDiffBanner(diff: d) }
                 if let r = model.lastResult { ResultBanner(error: r) }
@@ -397,6 +397,8 @@ struct ResultBanner: View {
         case "structure_changed": return L.s("Live's tracks or scenes changed, so it was not sent. Tap again.",
                                              "Live のトラックやシーンが変わったので、送りませんでした。もう一度押してください。")
         case "locked": return L.s("Show lock is on.", "本番ロック中です。")
+        case "not_sent": return L.s("Not sent: the Mac is not answering.", "送っていません。Mac が応答していません。")
+        case "not_confirmed": return L.s("Sent, but the Mac is not answering. Check the sound.", "送りましたが、Mac が応答していません。音を確かめてください。")
         // QLab mode (docs/design-qlab.md 10).
         case "qlab_next_changed": return L.s("QLab's next cue changed, so GO was not sent. Check it and press again.",
                                              "QLab の次のキューが変わりました。確かめてから、もう一度押してください。")

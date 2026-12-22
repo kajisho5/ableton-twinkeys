@@ -16,8 +16,6 @@ final class WatchLink: NSObject {
     private var lastSent: WatchState?
     private var lastSentAt = Date.distantPast
     private var checkQueued = false
-    /// GO from the watch: the same 0.5 s guard as the iPhone's GO screen.
-    private var lastGo = Date.distantPast
     /// The scene the watch made "next" just now (Live reports the new selection a moment later).
     private var watchChoice: (scene: Int, at: Date)?
     /// At most about two states a second.
@@ -140,43 +138,51 @@ final class WatchLink: NSObject {
 
     // MARK: Commands from the watch
 
-    /// nil: done (sent to the Mac). Otherwise a short code the watch explains.
-    private func run(_ cmd: WatchCommand) -> String? {
-        guard let m = model else { return "noApp" }
-        if case .refresh = cmd { return nil }
-        guard m.isConnected else { return "offline" }
+    /// Runs a watch command. `done`: nil when it is done, otherwise a short code the watch explains.
+    /// GO answers only when the Mac did: "sent" alone would feel like success on the wrist while nothing plays.
+    private func run(_ cmd: WatchCommand, done: @escaping (String?) -> Void) {
+        guard let m = model else { done("noApp"); return }
+        if case .refresh = cmd { done(nil); return }
+        // Woken in the background with a dead link: connect again, so the next press works.
+        if !m.macAnswers { m.appBecameActive() }
+        guard m.isConnected else { done("offline"); return }
         switch cmd {
-        case .refresh:
+        case let .go(i): goLive(i, m, done)
+        case let .qlabGo(expect):
+            guard m.qlabOn else { done("offline"); return }
+            // Only the cue the watch showed as next (as for Live: a changed "next" plays nothing).
+            guard expect == (m.qlabNext?.number ?? m.qlabStatus?.playheadNumber) else { done("changed"); return }
+            m.qlabGo(done: done)
+        default: done(runNow(cmd, m))
+        }
+    }
+
+    private func goLive(_ i: Int, _ m: RemoteModel, _ done: @escaping (String?) -> Void) {
+        let live = m.live
+        let chosenOnWatch = watchChoice.map { $0.scene == i && Date().timeIntervalSince($0.at) < 3 } ?? false
+        // Play only the scene the watch showed as next. If "next" changed meanwhile (on the iPhone,
+        // the Mac or in Live), nothing plays and the watch shows the new one.
+        guard i == live.song.selectedScene || chosenOnWatch else { done("changed"); return }
+        guard i >= 0, i < live.scenes.count else { done("end"); return }
+        let count = live.scenes.count
+        m.go(scene: i) { [weak self] err in
+            // The Mac selects the next scene after launching this one.
+            if err == nil { self?.watchChoice = i + 1 < count ? (i + 1, Date()) : nil }
+            done(err)
+        }
+    }
+
+    private func runNow(_ cmd: WatchCommand, _ m: RemoteModel) -> String? {
+        switch cmd {
+        case .refresh, .go, .qlabGo:
             return nil
         case let .select(i):
             guard i >= 0, i < m.live.scenes.count else { return "end" }
             m.run(.selectScene(i))
             watchChoice = (i, Date())
             return nil
-        case let .go(i):
-            // As GoView.go(): a second GO within 0.5 s is ignored (a double tap must not skip a cue).
-            guard Date().timeIntervalSince(lastGo) >= GoView.goGuard else { return "guard" }
-            let live = m.live
-            let chosenOnWatch = watchChoice.map { $0.scene == i && Date().timeIntervalSince($0.at) < 3 } ?? false
-            // Play only the scene the watch showed as next. If "next" changed meanwhile (on the iPhone,
-            // the Mac or in Live), nothing plays and the watch shows the new one.
-            guard i == live.song.selectedScene || chosenOnWatch else { return "changed" }
-            guard i >= 0, i < live.scenes.count else { return "end" }
-            lastGo = Date()
-            m.go(scene: i)
-            // The Mac selects the next scene after launching this one.
-            if i + 1 < live.scenes.count { watchChoice = (i + 1, Date()) } else { watchChoice = nil }
-            return nil
         case .allNotesOff:
             m.allNotesOff()
-            return nil
-        case let .qlabGo(expect):
-            guard m.qlabOn else { return "offline" }
-            guard Date().timeIntervalSince(lastGo) >= GoView.goGuard else { return "guard" }
-            // Only the cue the watch showed as next (as for Live: a changed "next" plays nothing).
-            guard expect == (m.qlabNext?.number ?? m.qlabStatus?.playheadNumber) else { return "changed" }
-            lastGo = Date()
-            m.qlabGo()
             return nil
         case .qlabPanic:
             m.qlab(QLabCommand(action: .panic))
@@ -188,13 +194,15 @@ final class WatchLink: NSObject {
         }
     }
 
-    private func reply(_ cmd: WatchCommand?) -> [String: Any] {
-        let err: String?
-        if let cmd { err = run(cmd) } else { err = "bad" }
-        var r: [String: Any] = [WatchWire.okKey: err == nil]
-        if let err { r[WatchWire.errorKey] = err }
-        if let st = makeState(), let d = WatchWire.encode(st) { r[WatchWire.stateKey] = d }
-        return r
+    private func answer(_ cmd: WatchCommand?, _ send: @escaping ([String: Any]) -> Void) {
+        let finish: (String?) -> Void = { [weak self] err in
+            var r: [String: Any] = [WatchWire.okKey: err == nil]
+            if let err { r[WatchWire.errorKey] = err }
+            if let st = self?.makeState(), let d = WatchWire.encode(st) { r[WatchWire.stateKey] = d }
+            send(r)
+        }
+        guard let cmd else { finish("bad"); return }
+        run(cmd, done: finish)
     }
 }
 
@@ -224,11 +232,11 @@ extension WatchLink: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         let cmd = WatchWire.decode(WatchCommand.self, message[WatchWire.commandKey])
-        DispatchQueue.main.async { MainActor.assumeIsolated { replyHandler(self.reply(cmd)) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.answer(cmd, replyHandler) } }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         let cmd = WatchWire.decode(WatchCommand.self, message[WatchWire.commandKey])
-        DispatchQueue.main.async { MainActor.assumeIsolated { _ = self.reply(cmd) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.answer(cmd) { _ in } } }
     }
 }
