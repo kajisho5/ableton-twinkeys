@@ -99,7 +99,11 @@ internal sealed class AppModel : ObservableObject, IDisposable
         Conductor = new Conductor(Settings.InstanceId, DisplayName, Settings, Midi, Net,
             () => clock.Elapsed.TotalSeconds, () => (ulong)clock.Elapsed.Ticks * 100);
         Conductor.Log = log.Write;
-        Conductor.OnPeerGoodbye = peer => reconnect.SaidGoodbye(peer, discovery?.Peers ?? []);
+        Conductor.OnPeerGoodbye = peer =>
+        {
+            reconnect.SaidGoodbye(peer, discovery?.Peers ?? []);
+            ui.TryEnqueue(() => hostSearch?.Cancel());   // someone ended the link: do not look for that computer any more
+        };
         Conductor.OnRoleChange = isMain => ui.TryEnqueue(() => RoleChanged(isMain));
         // Backup: Live commands forwarded by the main run on this PC's Live, and the main is told what Live did.
         Conductor.OnLiveCommandRun = (cmd, answer) =>
