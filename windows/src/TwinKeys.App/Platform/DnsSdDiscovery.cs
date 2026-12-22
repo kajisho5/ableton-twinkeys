@@ -294,17 +294,20 @@ internal sealed unsafe class DnsSdDiscovery : IDisposable
             if (ep is null && host is not null && peer is not null) ResolveHostLater(instance, host, inst->wPort);
         }
         if (duplicate) DuplicateId?.Invoke();
+        bool changed;
         lock (gate)
         {
             if (!entries.TryGetValue(instance, out var e)) return;
             e.Resolving = false;
             e.ResolvedAt = DateTime.UtcNow;
             if (peer is null) return;
+            changed = e.Peer != peer;
             e.Peer = peer;
             if (ep is not null) e.EndPoint = ep;
         }
         if (ep is not null) EndPointChanged?.Invoke(peer!.Id, ep);
-        PeersChanged?.Invoke(Peers);
+        // The records are read again all the time: only a real change is news (it can start a connection).
+        if (changed) PeersChanged?.Invoke(Peers);
     }
 
     /// <summary>No address in the answer: ask Windows for the host name (it resolves .local names with mDNS).</summary>

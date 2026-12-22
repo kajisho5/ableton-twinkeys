@@ -16,6 +16,9 @@ namespace TwinKeys.App.Platform;
 /// Conductor, which decides and queues the MIDI and UDP output for other threads.
 /// The hook is installed again every 15 s (new one first, then the old one removed), so a hook that
 /// Windows removed silently comes back by itself.
+/// Key-ups can be missed (the lock screen, a UAC prompt, sleep, a removed hook): the keys are then
+/// released (<see cref="OnEventsMissed"/>), and <see cref="KeyDownTracker"/> never takes the next
+/// real press for a repeat.
 /// </summary>
 internal sealed unsafe class KeyboardHook : IDisposable
 {
@@ -23,6 +26,8 @@ internal sealed unsafe class KeyboardHook : IDisposable
     public Func<KeyInput, bool>? OnKey { get; set; }
     /// <summary>A registered hot key fired (its id).</summary>
     public Action<int>? OnHotKey { get; set; }
+    /// <summary>Key-ups may have been missed: end the notes of keys that seem to be down (called on the hook thread).</summary>
+    public Action? OnEventsMissed { get; set; }
     public Action<string>? Log { get; set; }
     /// <summary>False when the hook could not be installed.</summary>
     public bool IsInstalled { get; private set; }
@@ -33,12 +38,15 @@ internal sealed unsafe class KeyboardHook : IDisposable
     private Thread? thread;
     private uint threadId;
     private nint hook;
-    private readonly HashSet<ushort> down = [];
+    private nint desktopSwitchHook;
+    private nuint reinstallTimer;
+    private int lostHooks;
+    private readonly KeyDownTracker down = new();
     private readonly List<(int Id, uint Modifiers, uint Vk)> hotKeys = [];
     private readonly ManualResetEventSlim started = new();
     private const uint WM_REGISTER_HOTKEYS = WM_APP + 1;
     private const uint WM_FORGET_DOWN = WM_APP + 2;
-    private const nuint ReinstallTimer = 1;
+    private const uint WM_EVENTS_MISSED = WM_APP + 3;
 
     public void Start()
     {
@@ -60,7 +68,12 @@ internal sealed unsafe class KeyboardHook : IDisposable
         threadId = GetCurrentThreadId();
         Install();
         RegisterHotKeys();
-        SetTimer(0, ReinstallTimer, 15_000, 0);
+        // Without a window Windows ignores the id asked for and makes its own: the answer is what WM_TIMER carries.
+        reinstallTimer = SetTimer(0, 0, 15_000, 0);
+        if (reinstallTimer == 0) Log?.Invoke("The timer that puts the keyboard hook back could not be started");
+        // The lock screen, UAC prompts and Ctrl+Alt+Del are on a desktop of their own, where the hook sees nothing.
+        desktopSwitchHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, 0, &DesktopSwitched, 0, 0, WINEVENT_OUTOFCONTEXT);
+        if (desktopSwitchHook == 0) Log?.Invoke("Switches to the lock screen cannot be noticed");
         started.Set();
         while (GetMessageW(out var msg, 0, 0, 0) > 0)
         {
@@ -75,7 +88,11 @@ internal sealed unsafe class KeyboardHook : IDisposable
                 case WM_FORGET_DOWN:
                     down.Clear();
                     break;
-                case WM_TIMER when msg.wParam == ReinstallTimer:
+                case WM_EVENTS_MISSED:
+                    EventsMissed();
+                    Install();
+                    break;
+                case WM_TIMER when msg.hwnd == 0 && msg.wParam == reinstallTimer:
                     Install();
                     break;
                 default:
@@ -85,6 +102,7 @@ internal sealed unsafe class KeyboardHook : IDisposable
             }
         }
         if (hook != 0) UnhookWindowsHookEx(hook);
+        if (desktopSwitchHook != 0) UnhookWinEvent(desktopSwitchHook);
         lock (hotKeys) foreach (var h in hotKeys) UnregisterHotKey(0, h.Id);
     }
 
@@ -99,10 +117,31 @@ internal sealed unsafe class KeyboardHook : IDisposable
             IsInstalled = hook != 0;
             return;
         }
-        if (hook != 0) UnhookWindowsHookEx(hook);
+        // Removing the old one fails when Windows had already taken it away.
+        bool lost = hook != 0 && !UnhookWindowsHookEx(hook);
+        int error = lost ? Marshal.GetLastPInvokeError() : 0;
         hook = fresh;
         IsInstalled = true;
+        if (!lost) return;
+        lostHooks++;
+        Log?.Invoke($"Windows had removed the keyboard hook; it is back (time {lostHooks} since the start, error {error})");
+        // Without the hook no key was kept from Windows, so Windows knows which keys are still down.
+        try
+        {
+            foreach (var key in down.RemoveReleased(vk => GetAsyncKeyState((int)vk) < 0)) OnKey?.Invoke(new KeyInput(key, false));
+        }
+        catch (Exception e) { Log?.Invoke("Releasing the keys failed: " + e.Message); }
     }
+
+    private void EventsMissed()
+    {
+        down.Clear();
+        try { OnEventsMissed?.Invoke(); } catch (Exception e) { Log?.Invoke("Releasing the keys failed: " + e.Message); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static void DesktopSwitched(nint hWinEventHook, uint ev, nint hwnd, int idObject, int idChild, uint idEventThread, uint time) =>
+        current?.EventsMissed();
 
     private void RegisterHotKeys()
     {
@@ -141,8 +180,14 @@ internal sealed unsafe class KeyboardHook : IDisposable
         bool isDown = message is WM_KEYDOWN or WM_SYSKEYDOWN;
         var id = KeyIds.Make(k->scanCode, (k->flags & LLKHF_EXTENDED) != 0);
         bool repeat = false;
-        if (isDown) repeat = !down.Add(id);
-        else down.Remove(id);
+        if (isDown)
+        {
+            var press = down.Down(id, k->vkCode, k->time);
+            repeat = press == KeyDownTracker.Press.Repeat;
+            // The earlier press never ended: end it first, so this one counts as a press of its own.
+            if (press == KeyDownTracker.Press.NewAfterMissedUp) OnKey?.Invoke(new KeyInput(id, false));
+        }
+        else down.Up(id);
         var mods = Modifiers.None;
         if (isDown)
         {
@@ -156,6 +201,9 @@ internal sealed unsafe class KeyboardHook : IDisposable
 
     /// <summary>Keys this hook thinks are down (cleared when key-ups may have been missed).</summary>
     public void ForgetDownKeys() => PostThreadMessageW(threadId, WM_FORGET_DOWN, 0, 0);
+
+    /// <summary>The computer slept (or is about to): release the keys and put the hook back.</summary>
+    public void KeyEventsMissed() => PostThreadMessageW(threadId, WM_EVENTS_MISSED, 0, 0);
 
     public void Dispose()
     {

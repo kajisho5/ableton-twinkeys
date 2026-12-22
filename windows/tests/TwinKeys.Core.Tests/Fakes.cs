@@ -3,7 +3,18 @@ namespace TwinKeys.Core.Tests;
 public sealed class FakeMidi : IMidiOutput
 {
     public readonly List<byte[]> Sent = [];
+    /// <summary>False: the port refuses cues (as when the loopback port is missing).</summary>
+    public bool Works = true;
+    /// <summary>Set: the results are not told at once but kept here (the real port answers on its own thread).</summary>
+    public List<Action>? Later;
+    public int Refused;
     public void Send(byte[] bytes) { lock (Sent) Sent.Add(bytes); }
+    public void Send(byte[] bytes, Action<bool> done)
+    {
+        bool ok = Works;
+        if (ok) Send(bytes); else Refused++;
+        if (Later is null) done(ok); else Later.Add(() => done(ok));
+    }
     public List<byte[]> Notes { get { lock (Sent) return Sent.Where(b => (b[0] & 0xF0) != 0xB0).ToList(); } }
     public int AllNotesOffCount { get { lock (Sent) return Sent.Count(b => (b[0] & 0xF0) == 0xB0 && b[1] == 123); } }
     public bool Contains(params byte[] m) { lock (Sent) return Sent.Any(b => b.SequenceEqual(m)); }

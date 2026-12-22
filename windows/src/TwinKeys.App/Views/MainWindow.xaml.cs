@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         model.LanguageChanged += () => { peerSignature = ""; bannerKey = ""; ApplyStrings(); Refresh(); };
         model.Changed += () => { peerSignature = ""; Refresh(); };
         model.ApprovalCancelled += () => { approvalDialog?.Hide(); approvalDialog = null; bannerKey = ""; };
+        Banner.CloseButtonClick += (_, _) => model.DismissProblem();
         ApplyStrings();
         Refresh();
         timer = DispatcherQueue.CreateTimer();
@@ -329,7 +330,7 @@ public sealed partial class MainWindow : Window
             DefaultButton = ContentDialogButton.Close,
         };
         approvalDialog = dialog;
-        model.OwnInputHasFocus = true;
+        model.SetOwnInput(this, dialog, true);
         try
         {
             var r = await dialog.ShowAsync();
@@ -338,7 +339,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            model.OwnInputHasFocus = false;
+            model.SetOwnInput(this, dialog, false);
             if (approvalDialog == dialog) approvalDialog = null;
             bannerKey = "";
         }
@@ -356,12 +357,12 @@ public sealed partial class MainWindow : Window
             CloseButtonText = S["Cancel"],
             DefaultButton = ContentDialogButton.Primary,
         };
-        model.OwnInputHasFocus = true;
+        model.SetOwnInput(this, dialog, true);
         try
         {
             if (await dialog.ShowAsync() == ContentDialogResult.Primary) model.BecomeMain();
         }
-        finally { model.OwnInputHasFocus = false; }
+        finally { model.SetOwnInput(this, dialog, false); }
         bannerKey = "";
     }
 
@@ -372,54 +373,56 @@ public sealed partial class MainWindow : Window
         Action? onAction = null;
         var severity = InfoBarSeverity.Informational;
         var diff = model.Conductor.SetDifference;
-        if (model.PendingApproval is (int token, string name, string code))
+        var approval = model.PendingApproval;
+        var problem = model.Problem;
+        var banner = Banners.Choose(model.MainLost, approval is not null, problem is not null, !s.IsPaired,
+            model.Settings.MidiMode == MidiOutputMode.Loopback && model.Midi.Current is WinMmMidiOut.Status.NotFound,
+            s.MismatchedPeers.Count > 0, s.ClaimsMain, diff is not null);
+        switch (banner)
         {
-            // An iPhone asks to connect (phase 3). Asked here, not in a window of its own, so it never takes the screen from Live.
-            (key, severity, text, action) = ($"approve:{token}", InfoBarSeverity.Warning, S.F("ApproveBanner", name, code), S["ApproveReview"]);
-            onAction = () => _ = ReviewApprovalAsync(token, name, code);
-        }
-        else if (model.Problem is string problem)
-        {
-            (key, severity, text) = ("problem:" + problem, InfoBarSeverity.Error, problem);
-        }
-        else if (model.MainLost(s))
-        {
-            // The main computer stopped answering: this PC can take over (the Mac's 2.3 banner).
-            (key, severity, title, text, action) = ("mainLost", InfoBarSeverity.Error, S["MainLostTitle"], S["MainLostMessage"], S["BecomeMainButton"]);
-            onAction = () => _ = ConfirmBecomeMainAsync();
-        }
-        else if (!s.IsPaired)
-        {
-            (key, text, action) = ("pairing", S["NeedsPairingBanner"], S["SetUpPairing"]);
-            onAction = () => showSettings("pairing");
-        }
-        else if (model.Settings.MidiMode == MidiOutputMode.Loopback && model.Midi.Current is WinMmMidiOut.Status.NotFound)
-        {
-            (key, severity, text, action) = ("midi", InfoBarSeverity.Warning, S.F("MidiMissingBanner", model.Settings.MidiPortName), S["OpenMidiSetup"]);
-            onAction = showFirstRun;
-        }
-        else if (s.MismatchedPeers.Count > 0)
-        {
-            (key, severity, text, action) = ("mismatch", InfoBarSeverity.Warning, S["CodeMismatchBanner"], S["SetUpPairing"]);
-            onAction = () => showSettings("pairing");
-        }
-        else if (s.ClaimsMain)
-        {
-            (key, severity, text, action) = ("claimsMain", InfoBarSeverity.Informational, S["ThisPcIsMain"], S["ReturnToMain"]);
-            onAction = () => { model.ReturnToMain(); bannerKey = ""; };
-        }
-        else if (diff is not null)
-        {
-            var summary = S.F("SetDiffSummary", diff.MainTracks, diff.BackupTracks, diff.MainScenes, diff.BackupScenes, diff.Differences)
-                          + (diff.Complete ? "" : " " + S["SetDiffChecking"]);
-            var rows = diff.Rows.Take(5).Select(r => $"{(r.Kind == "track" ? "T" : "S")}{r.Index + 1}: {r.Main ?? "—"} / {r.Backup ?? "—"}");
-            (key, severity, title, text) = ($"setDiff:{summary}:{string.Join("|", rows)}", InfoBarSeverity.Warning, S["SetDiffTitle"],
-                summary + "\n" + string.Join("\n", rows) + "\n" + S["SetDiffNote"]);
+            case BannerKind.MainLost:
+                // The main computer stopped answering: this PC can take over (the Mac's 2.3 banner).
+                (key, severity, title, text, action) = ("mainLost", InfoBarSeverity.Error, S["MainLostTitle"], S["MainLostMessage"], S["BecomeMainButton"]);
+                onAction = () => _ = ConfirmBecomeMainAsync();
+                break;
+            case BannerKind.Approval:
+                // An iPhone asks to connect (phase 3). Asked here, not in a window of its own, so it never takes the screen from Live.
+                var (token, name, code) = approval!.Value;
+                (key, severity, text, action) = ($"approve:{token}", InfoBarSeverity.Warning, S.F("ApproveBanner", name, code), S["ApproveReview"]);
+                onAction = () => _ = ReviewApprovalAsync(token, name, code);
+                break;
+            case BannerKind.Problem:
+                (key, severity, text) = ("problem:" + problem, InfoBarSeverity.Error, problem!);
+                break;
+            case BannerKind.Pairing:
+                (key, text, action) = ("pairing", S["NeedsPairingBanner"], S["SetUpPairing"]);
+                onAction = () => showSettings("pairing");
+                break;
+            case BannerKind.MidiMissing:
+                (key, severity, text, action) = ("midi", InfoBarSeverity.Warning, S.F("MidiMissingBanner", model.Settings.MidiPortName), S["OpenMidiSetup"]);
+                onAction = showFirstRun;
+                break;
+            case BannerKind.CodeMismatch:
+                (key, severity, text, action) = ("mismatch", InfoBarSeverity.Warning, S["CodeMismatchBanner"], S["SetUpPairing"]);
+                onAction = () => showSettings("pairing");
+                break;
+            case BannerKind.ClaimsMain:
+                (key, severity, text, action) = ("claimsMain", InfoBarSeverity.Informational, S["ThisPcIsMain"], S["ReturnToMain"]);
+                onAction = () => { model.ReturnToMain(); bannerKey = ""; };
+                break;
+            case BannerKind.SetDifference:
+                var summary = S.F("SetDiffSummary", diff!.MainTracks, diff.BackupTracks, diff.MainScenes, diff.BackupScenes, diff.Differences)
+                              + (diff.Complete ? "" : " " + S["SetDiffChecking"]);
+                var rows = diff.Rows.Take(5).Select(r => $"{(r.Kind == "track" ? "T" : "S")}{r.Index + 1}: {r.Main ?? "—"} / {r.Backup ?? "—"}");
+                (key, severity, title, text) = ($"setDiff:{summary}:{string.Join("|", rows)}", InfoBarSeverity.Warning, S["SetDiffTitle"],
+                    summary + "\n" + string.Join("\n", rows) + "\n" + S["SetDiffNote"]);
+                break;
         }
         key += "#" + S.Language;
         if (key == bannerKey) return;
         bannerKey = key;
         Banner.IsOpen = text.Length > 0;
+        Banner.IsClosable = banner == BannerKind.Problem;   // the others end by themselves
         Banner.Severity = severity;
         Banner.Title = title;
         Banner.Message = text;
@@ -492,8 +495,8 @@ public sealed partial class MainWindow : Window
             }
             deferral.Complete();
         };
-        model.OwnInputHasFocus = true;
+        model.SetOwnInput(this, dialog, true);
         try { await dialog.ShowAsync(); }
-        finally { model.OwnInputHasFocus = false; }
+        finally { model.SetOwnInput(this, dialog, false); }
     }
 }

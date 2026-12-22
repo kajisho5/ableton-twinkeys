@@ -842,3 +842,20 @@ TwinKeysBridge（`LiveBridge/`）は Mac と Windows で同じものを使いま
 - StartupTask でサインイン時に起動し、ウインドウを出さずにトレイだけになるか。「設定」>「アプリ」>「スタートアップ」に出るか。
 - キーボードフック、WinMM、トレイ、DPAPI がパッケージの中でも ZIP 版と同じに動くか。
 - TwinKeysBridge の組み込み（ドキュメントへの書き込み）がパッケージ版でもできるか。
+
+---
+
+## 17. 見直しで直したことのメモ（2026-12-22）
+
+> **本物の Windows PC では未確認です。** 確かめたのは Core のテスト（Linux）と CI だけです。
+
+1. **フックの付け直し（14.2 の 8）は、動いていませんでした。** ウインドウなしの `SetTimer` は渡した番号を使わず、自分で番号を作るため【事実】https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-settimer 。戻り値と比べるように直しました。古いフックを外せなかったら「Windows が外していた」とみなして記録し、離されたキーの音を止めます【推測：外されたあとの `UnhookWindowsHookEx` が失敗すること】。
+2. **ログは別のスレッドで書きます**（`FileLog`）。Conductor のロックを持ったままディスクを待つと、フックが時間切れになるためです。
+3. **離した通知の取りこぼし**：画面の切り替わり（`EVENT_SYSTEM_DESKTOPSWITCH`。ロック、UAC、Ctrl+Alt+Del）とスリープの前後で、押したままの音を止めます。それでも残ったときは、同じキーの前の通知から 2.5 秒を超えて届いた「押した」を、繰り返しではなく新しい1回と数えます（`KeyDownTracker`）。`GetAsyncKeyState` での見張りは使いません。フックが止めたキーは、押していても「離れている」と見えるためです。
+4. **noteAck は、MIDI ポートが受け取ってから返します**（`IMidiOutput.Send(bytes, done)`）。パケットの形は変えていません。相手のメインが送り直したとき、前に出せなかったキューならもう一度だけ試します。ポートが断った音は、開き直して1回だけ送ります。鳴らすのが 0.25 秒より遅れるなら送りません（`MidiDelivery`）。
+5. **帯の順番**は「メインが止まった」が最初です（`Banners`）。止まったかどうかは Conductor の Tick で見るので、ウインドウがなくても分かります。
+6. **自動でつなぐ条件**（`AutoReconnect`）：どちらかの人が切ったあとは自動でつなぎません。相手が Bye を送ったときは、mDNS の `boot` の値が変わったら（TwinKeys を開き直したら）つなぎます。
+7. **通知領域のウインドウ**は、見えないふつうのウインドウにしました。message-only のウインドウには `TaskbarCreated` と `WM_POWERBROADCAST` が届かないためです【事実】https://learn.microsoft.com/windows/win32/winmsg/window-features 。
+8. **接続中は `SetThreadExecutionState` で自動スリープを止めます**（Mac と同じ条件）。ふたを閉じたときや、人がスリープを選んだときは止められません【事実】https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate 。
+
+本物の PC で確かめること：Win+L と UAC の画面に入るときキューのキーを押したままにする、スリープと復帰、ループバックポートを消したときのメインの表示、explorer.exe の再起動、「キーを追加」を開いたまま設定を × で閉じる、1時間以上置いたあとにキーが効くか（ログの「Windows had removed the keyboard hook」）。

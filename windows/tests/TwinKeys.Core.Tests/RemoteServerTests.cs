@@ -117,6 +117,21 @@ public class RemoteServerTests
     }
 
     [Fact]
+    public void UnreadableTextFromADeviceEndsOnlyItsConnection()
+    {
+        using var f = new Fixture();
+        using var bad = new TcpClient();
+        bad.Connect(IPAddress.Loopback, f.Port);
+        // A hello with the right pairing code whose device name is half of an emoji.
+        var json = Encoding.UTF8.GetBytes($$"""{"version":1,"deviceID":"X","deviceName":"\ud83d","devicePublicKey":"{{Convert.ToBase64String(new byte[32])}}","nonce":"{{Convert.ToBase64String(new byte[16])}}"}""");
+        bad.GetStream().Write(RemoteSession.Frame([.. json, .. RemoteSession.Server(Secret).Tag(json)]));
+        bad.ReceiveTimeout = 5000;
+        Assert.Equal(0, bad.GetStream().Read(new byte[16]));   // closed by the server
+        using var good = Approve(f);
+        Assert.Equal(1, f.Server.ApprovedCount);
+    }
+
+    [Fact]
     public void ApprovedPhoneGetsTheStateAndRunsCommands()
     {
         using var f = new Fixture();

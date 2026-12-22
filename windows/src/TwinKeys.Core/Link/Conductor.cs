@@ -8,6 +8,16 @@ public interface IMidiOutput
 {
     /// <summary>One complete MIDI 1.0 channel message (3 bytes).</summary>
     void Send(byte[] bytes);
+
+    /// <summary>
+    /// Like <see cref="Send(byte[])"/>, then calls <paramref name="done"/> once with whether the message
+    /// really went out (on any thread, or before this returns).
+    /// </summary>
+    void Send(byte[] bytes, Action<bool> done)
+    {
+        Send(bytes);
+        done(true);
+    }
 }
 
 /// <summary>Sends datagrams to a peer by instance ID.</summary>
@@ -136,6 +146,8 @@ public sealed class Conductor
     private readonly Dictionary<NoteGuard.Key, (string Label, string Memo)> peerCueNames = [];
     private readonly record struct PlayedCue(uint Session, uint Seq);
     private readonly List<PlayedCue> playedCueSeqs = [];
+    /// <summary>Cues handed to the MIDI output whose result is not known yet, and cues it could not send.</summary>
+    private readonly HashSet<PlayedCue> cuesBeingSent = [], cuesNotSent = [];
     private int heartbeatsSinceNames;
     private bool countedSinceReset;
     private readonly Dictionary<PlayedCue, int> peerCounts = [];
@@ -148,6 +160,9 @@ public sealed class Conductor
     public Func<double> WallClock { get; set; } = () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
     /// <summary>Called (with the lock held: hand the work to another thread) when this computer becomes the main (true) or stops being it (false).</summary>
     public Action<bool>? OnRoleChange { get; set; }
+    /// <summary>The linked computer said goodbye (called with the lock held: hand the work to another thread).</summary>
+    public Action<string>? OnPeerGoodbye { get; set; }
+    private readonly MainLossWatch mainLoss = new();
 
     public Conductor(Guid instanceId, string displayName, AppSettings settings, IMidiOutput? midi, IPacketSink net,
                      Func<double> clock, Func<ulong> nanos, int redundancy = 2, uint? session = null)
@@ -361,7 +376,7 @@ public sealed class Conductor
                     link.ReceivedOther(peer, now);
                     if (receiveNotes)
                     {
-                        EmitLocal(MidiMessage.NoteOn(on.Channel, on.Note, on.Velocity), fromKeys: false);
+                        PlayPeerCue(new PlayedCue(packet.Session, packet.Seq), MidiMessage.NoteOn(on.Channel, on.Note, on.Velocity), peer);
                         PlayedCueFromPeer(packet.Session, packet.Seq, on.Channel, on.Note, peer);
                     }
                     break;
@@ -369,13 +384,23 @@ public sealed class Conductor
                     if (link.Peer != peer || !link.IsConnected) return peer;
                     link.ReceivedOther(peer, now);
                     if (!receiveNotes) return peer;
-                    if (playedCueSeqs.Contains(new PlayedCue(packet.Session, r.OriginalSeq)))
+                    var again = new PlayedCue(packet.Session, r.OriginalSeq);
+                    if (playedCueSeqs.Contains(again))
                     {
-                        SendBody(new PacketBody.NoteAck(r.OriginalSeq), peer);   // our answer was lost: answer again
+                        if (cuesNotSent.Contains(again))
+                        {
+                            // It arrived before, but the MIDI port did not take it: try once more.
+                            PlayPeerCue(again, MidiMessage.NoteOn(r.Channel, r.Note, r.Velocity), peer);
+                            if (r.Released) EmitLocal(MidiMessage.NoteOff(r.Channel, r.Note), fromKeys: false);
+                        }
+                        else if (!cuesBeingSent.Contains(again))
+                        {
+                            SendBody(new PacketBody.NoteAck(r.OriginalSeq), peer);   // our answer was lost: answer again
+                        }
                     }
                     else
                     {
-                        EmitLocal(MidiMessage.NoteOn(r.Channel, r.Note, r.Velocity), fromKeys: false);
+                        PlayPeerCue(again, MidiMessage.NoteOn(r.Channel, r.Note, r.Velocity), peer);
                         if (r.Released) EmitLocal(MidiMessage.NoteOff(r.Channel, r.Note), fromKeys: false);
                         PlayedCueFromPeer(packet.Session, r.OriginalSeq, r.Channel, r.Note, peer);
                         Log($"Cue {MidiMessage.NoteName(r.Note)} arrived on a resend");
@@ -538,6 +563,7 @@ public sealed class Conductor
             double now = clock();
             Perform(link.Tick(now));
             LinkChanged();
+            mainLoss.Update(link.Current, now);
             CheckCue(now);
             CheckLive(now);
             // A key "held" longer than MaxProtectedHold probably lost its key-up: end it on both computers.
@@ -715,6 +741,9 @@ public sealed class Conductor
     // MARK: Main / backup role
 
     public bool ClaimsMain { get { lock (gate) return mainClaim > 0; } }
+
+    /// <summary>"The main computer has stopped": this computer only receives, and the link was lost (no goodbye) at least 3 s ago.</summary>
+    public bool MainLost { get { lock (gate) return !sendKeys && mainClaim == 0 && mainLoss.IsLost(clock()); } }
 
     /// <summary>"Make this computer the main": send keys, stop playing the other computer's notes, and tell it.</summary>
     public void ClaimMain()
@@ -1090,13 +1119,48 @@ public sealed class Conductor
         }
     }
 
-    /// <summary>The backup played a note-on from the peer: answer it, and show it as the last cue.</summary>
+    /// <summary>
+    /// Backup: plays a cue of the main, and answers it once it really went out of the MIDI port. A cue the
+    /// port did not take is not answered, so the main shows "no confirmation" instead of "delivered".
+    /// </summary>
+    private void PlayPeerCue(PlayedCue cue, MidiMessage m, string peer)
+    {
+        peerGuard.Record(m, clock());
+        cuesNotSent.Remove(cue);
+        cuesBeingSent.Add(cue);
+        if (midi is null) { PeerCueSent(cue, m.Note, peer, false); return; }
+        midi.Send(m.Bytes, ok =>
+        {
+            if (Monitor.IsEntered(gate)) PeerCueSent(cue, m.Note, peer, ok);
+            else Defer(() => { lock (gate) PeerCueSent(cue, m.Note, peer, ok); });   // the MIDI thread never waits for this lock
+        });
+    }
+
+    private void PeerCueSent(PlayedCue cue, byte note, string peer, bool ok)
+    {
+        if (!cuesBeingSent.Remove(cue)) return;
+        if (!ok)
+        {
+            cuesNotSent.Add(cue);
+            Log($"Cue {MidiMessage.NoteName(note)} could not be sent to the MIDI port: not confirmed to {NameOf(peer)}");
+        }
+        else if (link.Peer == peer && link.IsConnected)
+        {
+            SendBody(new PacketBody.NoteAck(cue.Seq), peer);
+        }
+    }
+
+    /// <summary>The backup got a note-on from the peer: show it as the last cue.</summary>
     private void PlayedCueFromPeer(uint sess, uint s, byte ch, byte note, string peer)
     {
-        SendBody(new PacketBody.NoteAck(s), peer);
         var played = new PlayedCue(sess, s);
         playedCueSeqs.Add(played);
-        if (playedCueSeqs.Count > 64) playedCueSeqs.RemoveAt(0);
+        if (playedCueSeqs.Count > 64)
+        {
+            cuesBeingSent.Remove(playedCueSeqs[0]);
+            cuesNotSent.Remove(playedCueSeqs[0]);
+            playedCueSeqs.RemoveAt(0);
+        }
         peerCueNames.TryGetValue(new NoteGuard.Key(ch, note), out var named);
         bool hasName = peerCueNames.ContainsKey(new NoteGuard.Key(ch, note));
         // An older cue that arrived late: it plays, but the screen keeps showing the newest cue.
@@ -1232,6 +1296,7 @@ public sealed class Conductor
                     break;
                 case LinkStateMachine.Action.DoSafety s:
                     Apply(s.Trigger, s.Peer);
+                    if (s.Trigger == SafetyTrigger.PeerSaidBye) OnPeerGoodbye?.Invoke(s.Peer);
                     break;
                 case LinkStateMachine.Action.Log l when l.Message.StartsWith("Ignored hello", StringComparison.Ordinal):
                     {
