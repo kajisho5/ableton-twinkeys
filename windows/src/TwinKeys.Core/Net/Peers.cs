@@ -1,7 +1,10 @@
+using System.Net;
+using System.Net.Sockets;
+
 namespace TwinKeys.Core;
 
 /// <summary>A TwinKeys instance found on the network (port of Peers.swift).</summary>
-public sealed record PeerInfo(string Id, string Name, bool Sends, bool Receives, string? Version = null, string? Os = null)
+public sealed record PeerInfo(string Id, string Name, bool Sends, bool Receives, string? Version = null, string? Os = null, string? Boot = null)
 {
     /// <summary>Prefix of placeholder peer IDs for connections made by IP address.</summary>
     public const string ManualPrefix = "manual:";
@@ -32,7 +35,7 @@ public static class TxtKeys
     {
         if (!txt.TryGetValue(Id, out var id) || id.Length == 0 || id == ownId) return null;
         var m = txt.GetValueOrDefault(Modes) ?? "";
-        return new PeerInfo(id, serviceName, m.Contains('s'), m.Contains('r'), txt.GetValueOrDefault(Version), txt.GetValueOrDefault(Os));
+        return new PeerInfo(id, serviceName, m.Contains('s'), m.Contains('r'), txt.GetValueOrDefault(Version), txt.GetValueOrDefault(Os), txt.GetValueOrDefault(Boot));
     }
 
     /// <summary>True if the record carries our ID but comes from another running instance.</summary>
@@ -47,6 +50,37 @@ public static class TxtKeys
 public static class ManualAddress
 {
     public const ushort DefaultPort = 47801;
+
+    /// <summary>
+    /// The address of a host name (IPv4 first), or null when it cannot be found now or is not a name at
+    /// all. <paramref name="lookup"/> is only for tests.
+    /// </summary>
+    public static async Task<IPAddress?> ResolveAsync(string host, Func<string, Task<IPAddress[]>>? lookup = null)
+    {
+        if (IPAddress.TryParse(host, out var literal)) return literal;
+        try
+        {
+            var found = await (lookup ?? Dns.GetHostAddressesAsync)(host);
+            return found.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).FirstOrDefault();
+        }
+        catch (Exception e) when (e is SocketException or ArgumentException) { return null; }   // ArgumentException: longer than 255 characters
+    }
+
+    /// <summary>
+    /// Like <see cref="ResolveAsync"/>, but keeps trying (1, 2, 4, 5, 5… s, like the link) until the name
+    /// is found: right after sign-in the network is often not up yet. Null only when cancelled.
+    /// </summary>
+    public static async Task<IPAddress?> ResolveWithRetryAsync(string host, CancellationToken cancel,
+        Func<string, Task<IPAddress[]>>? lookup = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        for (int attempt = 1; !cancel.IsCancellationRequested; attempt++)
+        {
+            if (await ResolveAsync(host, lookup) is IPAddress a) return cancel.IsCancellationRequested ? null : a;
+            try { await (delay ?? Task.Delay)(TimeSpan.FromSeconds(LinkStateMachine.RetryDelay(attempt)), cancel); }
+            catch (OperationCanceledException) { return null; }
+        }
+        return null;
+    }
 
     public static (string Host, ushort Port)? Parse(string raw)
     {

@@ -29,7 +29,11 @@ public partial class App : Application
         InitializeComponent();
         // Keep running with no window open (notification area only, or started at sign-in).
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
-        UnhandledException += (_, e) => EarlyLog.Write("Unhandled: " + e.Message + " | " + e.Exception);
+        UnhandledException += (_, e) =>
+        {
+            EarlyLog.Write("Unhandled: " + e.Message + " | " + e.Exception);
+            FileLog.Flush(TimeSpan.FromSeconds(1));
+        };
         // A XAML resource that cannot be found only shows in a debugger otherwise: write it to the log.
         DebugSettings.XamlResourceReferenceFailed += (_, e) => EarlyLog.Write("XAML resource reference failed: " + e.Message);
         DebugSettings.BindingFailed += (_, e) => EarlyLog.Write("XAML binding failed: " + e.Message);
@@ -135,6 +139,7 @@ public partial class App : Application
     {
         tray?.Dispose();
         model?.Dispose();
+        FileLog.Flush(TimeSpan.FromSeconds(1));
         single?.ReleaseMutex();
         Exit();
     }

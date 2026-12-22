@@ -83,6 +83,23 @@ internal static unsafe class NativeMethods
     [DllImport("user32.dll")]
     public static extern nuint SetTimer(nint hWnd, nuint nIDEvent, uint uElapse, nint lpTimerFunc);
 
+    // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwineventhook
+    public const uint EVENT_SYSTEM_DESKTOPSWITCH = 0x0020, WINEVENT_OUTOFCONTEXT = 0;
+
+    [DllImport("user32.dll")]
+    public static extern nint SetWinEventHook(uint eventMin, uint eventMax, nint hmodWinEventProc,
+        delegate* unmanaged[Stdcall]<nint, uint, nint, int, int, uint, uint, void> pfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWinEvent(nint hWinEventHook);
+
+    // https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate
+    public const uint ES_SYSTEM_REQUIRED = 0x1, ES_CONTINUOUS = 0x80000000;
+
+    [DllImport("kernel32.dll")]
+    public static extern uint SetThreadExecutionState(uint esFlags);
+
     [DllImport("user32.dll")]
     public static extern nint GetForegroundWindow();
 
@@ -144,7 +161,9 @@ internal static unsafe class NativeMethods
     public const int NIN_SELECT = 0x0400, NIN_KEYSELECT = 0x0401;
     public const uint MF_STRING = 0x0, MF_GRAYED = 0x1, MF_DISABLED = 0x2, MF_CHECKED = 0x8, MF_SEPARATOR = 0x800;
     public const uint TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100, TPM_NONOTIFY = 0x80, TPM_BOTTOMALIGN = 0x20;
-    public static readonly nint HWND_MESSAGE = -3;
+    // https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast
+    public const int WM_CLOSE = 0x0010, WM_POWERBROADCAST = 0x0218;
+    public const nuint PBT_APMSUSPEND = 0x4, PBT_APMRESUMEAUTOMATIC = 0x12;
     public const uint IMAGE_ICON = 1, LR_LOADFROMFILE = 0x10, LR_DEFAULTSIZE = 0x40;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

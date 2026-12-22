@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using TwinKeys.Core;
 using static TwinKeys.App.Platform.NativeMethods;
@@ -12,6 +13,7 @@ namespace TwinKeys.App.Platform;
 ///
 /// Messages are queued and sent from a dedicated thread (the keyboard hook never waits for MIDI).
 /// While the port is missing it is looked for again every 3 s, so creating it later just works.
+/// A message the port refuses is sent once more on a freshly opened port (<see cref="MidiDelivery"/>).
 /// </summary>
 internal sealed class WinMmMidiOut : IMidiOutput, IDisposable
 {
@@ -24,7 +26,8 @@ internal sealed class WinMmMidiOut : IMidiOutput, IDisposable
         public sealed record Error(string Text) : Status;
     }
 
-    private readonly BlockingCollection<byte[]> queue = new(boundedCapacity: 4096);
+    private readonly record struct Item(byte[] Bytes, long At, Action<bool>? Done);
+    private readonly BlockingCollection<Item> queue = new(boundedCapacity: 4096);
     private readonly Thread thread;
     private readonly object gate = new();
     private nint handle;
@@ -81,35 +84,55 @@ internal sealed class WinMmMidiOut : IMidiOutput, IDisposable
     public void Rescan()
     {
         lock (gate) { if (handle == 0) nextLook = DateTime.MinValue; }
-        queue.TryAdd([]);
+        queue.TryAdd(new Item([], 0, null));
     }
 
     public void Send(byte[] bytes)
     {
-        if (bytes.Length == 3) queue.TryAdd(bytes);
+        if (bytes.Length == 3) queue.TryAdd(new Item(bytes, Stopwatch.GetTimestamp(), null));
+    }
+
+    /// <summary>Queues the message; <paramref name="done"/> is called on the MIDI thread with whether the port took it.</summary>
+    public void Send(byte[] bytes, Action<bool> done)
+    {
+        if (bytes.Length != 3 || !queue.TryAdd(new Item(bytes, Stopwatch.GetTimestamp(), done))) done(false);
     }
 
     private void Run()
     {
         while (!queue.IsCompleted)
         {
-            byte[]? m = null;
+            Item m = default;
             try { queue.TryTake(out m, 1000); } catch (ObjectDisposedException) { return; } catch (InvalidOperationException) { return; }
+            bool sent = false;
             lock (gate)
             {
-                EnsureOpenLocked();
-                if (m is not { Length: 3 } || handle == 0) continue;
-                uint msg = (uint)(m[0] | (m[1] << 8) | (m[2] << 16));
-                uint r = midiOutShortMsg(handle, msg);
-                if (r != MMSYSERR_NOERROR)
-                {
-                    Log?.Invoke($"MIDI send failed (error {r}); looking for the port again");
-                    CloseLocked();
-                    status = new Status.Error($"MMSYSERR {r}");
-                    nextLook = DateTime.UtcNow;
-                }
+                if (m.Bytes is { Length: 3 })
+                    sent = MidiDelivery.Send(m.Bytes, handle != 0, OpenLocked, SendLocked, () => Stopwatch.GetElapsedTime(m.At).TotalSeconds);
+                else
+                    OpenLocked(false);
             }
+            m.Done?.Invoke(sent);
         }
+    }
+
+    /// <summary>False when the port refused the message; the port is closed then.</summary>
+    private bool SendLocked(byte[] m)
+    {
+        uint r = midiOutShortMsg(handle, (uint)(m[0] | (m[1] << 8) | (m[2] << 16)));
+        if (r == MMSYSERR_NOERROR) return true;
+        Log?.Invoke($"MIDI send failed (error {r}); looking for the port again");
+        CloseLocked();
+        status = new Status.Error($"MMSYSERR {r}");
+        return false;
+    }
+
+    /// <summary>Opens the port if it is there; <paramref name="now"/>: look even if the last look was a moment ago. True when it is open.</summary>
+    private bool OpenLocked(bool now)
+    {
+        if (now) nextLook = DateTime.MinValue;
+        EnsureOpenLocked();
+        return handle != 0;
     }
 
     private void EnsureOpenLocked()

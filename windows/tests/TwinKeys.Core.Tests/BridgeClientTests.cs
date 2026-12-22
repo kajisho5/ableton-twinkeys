@@ -68,6 +68,22 @@ public class BridgeClientTests
     }
 
     [Fact]
+    public void AMessageThatCannotBeReadIsSkipped()
+    {
+        ushort cmdPort = FreePort(), statePort = FreePort();
+        using var bridge = new FakeBridge(cmdPort, statePort);
+        var logs = new List<string>();
+        using var client = new BridgeClient(cmdPort, statePort) { Log = s => { lock (logs) logs.Add(s); } };
+        client.Start();
+        Assert.True(WaitFor(() => client.IsConnected));
+        // Half of an emoji: not valid UTF-16, reading it as text throws.
+        bridge.Send("""{"type":"tracks","start":0,"items":[{"index":0,"name":"\ud83d"}]}""");
+        bridge.Send("""{"type":"scenes","start":0,"items":[{"index":0,"name":"Intro"}]}""");
+        Assert.True(WaitFor(() => client.Snapshot().Scenes.Count == 1));
+        lock (logs) Assert.Contains(logs, l => l.Contains("skipped a message"));
+    }
+
+    [Fact]
     public void SaysHelloRunsCommandsAndKeepsTheState()
     {
         ushort cmdPort = FreePort(), statePort = FreePort();

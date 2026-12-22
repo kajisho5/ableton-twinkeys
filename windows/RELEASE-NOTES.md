@@ -18,6 +18,19 @@ date: 2026-11-14
 - プライバシーポリシーに Windows 版のこと（キーボードフック、保存する場所）を足しました。
 - Mac 版 2.4.0 と組めます（Mac 版の QLab モードは Mac だけの機能です）。
 
+### 直したこと
+- キーボードを読む仕組みを Windows が止めても、15 秒以内に戻るようにしました（これまでは戻りませんでした）。
+- キーを押したままロック画面・確認画面（UAC）・スリープに入っても、音が伸びたままになったり、次のキューが抜けたりしないようにしました。
+- バックアップの MIDI ポートから音を出せなかったキューは、メインに「届きました」と出しません（「届いた確認がありません」になります）。送れなかった音は、すぐならもう一度だけ送ります。
+- 「メインのコンピューターが止まったときは」を、ほかのお知らせより先に出します。ウインドウを一度も開いていなくても出ます。古い問題のお知らせは閉じられます。
+- 相手の側で切断したあと、この PC から勝手につなぎ直さないようにしました（相手の TwinKeys を開き直すと、またつながります）。
+- つながっている間、この PC が自動でスリープしないようにしました。
+- エクスプローラーが再起動しても、通知領域のアイコンが戻ります。
+- 長すぎる文字を「IP アドレスで接続」に入れても落ちません。ホスト名でつないでいるときは、サインインの直後にネットワークがなくても、つながるまで探します。
+- ほかのアプリが settings.json を使っているとき、設定を初期値で上書きしません。
+- iPhone や Live から読めないデータが届いても、TwinKeys は止まりません。
+- 「キーを追加」や入力欄を開いたまま設定を閉じても、キューのキーが効かなくなりません。
+
 ### まだできないこと
 - Store での公開（名前の予約とアップロードは、手順書 `docs/windows-store-submit.md` のとおり）。
 
@@ -30,6 +43,19 @@ date: 2026-11-14
 - In the Store version, "Start at sign-in" uses a Windows startup task (packaged apps cannot use the Run registry key).
 - The privacy policy now covers TwinKeys for Windows (keyboard hook, where data is kept).
 - Works with TwinKeys 2.4.0 for Mac (QLab mode is Mac only).
+
+### Fixed
+- When Windows stops the keyboard hook, it comes back within 15 seconds (before, it did not).
+- Holding a key while the lock screen, a UAC prompt or sleep comes no longer leaves a note on or loses the next cue.
+- A cue the backup's MIDI port did not take is no longer shown as "Delivered" on the main (it shows "No confirmation"). A note the port refused is sent once more if that is quick enough.
+- "When the main computer has stopped" now comes before other messages, also when the window was never opened. Old problem messages can be closed.
+- After someone disconnects on the other computer, this PC does not connect again by itself (it does when TwinKeys is opened again there).
+- While linked, this PC does not go to sleep by itself.
+- The notification-area icon comes back when Explorer restarts.
+- A text that is too long in "Connect by IP Address" no longer ends the app. With a host name, TwinKeys keeps looking until the network is up after sign-in.
+- settings.json is not replaced with default settings while another app holds it.
+- Unreadable data from an iPhone or from Live no longer ends the app.
+- Closing Settings with "Add Key…" or a text box open no longer leaves the cue keys off.
 
 ### Not yet
 - Publishing in the Store (reserve the name and upload as in `docs/windows-store-submit.md`).

@@ -18,13 +18,10 @@ internal sealed class PairingStore(string directory)
     public string? Load()
     {
         if (EnvironmentCode is string env) return env;
-        try
-        {
-            if (!File.Exists(FilePath)) return null;
-            var plain = Unprotect(File.ReadAllBytes(FilePath));
-            return plain is null ? null : Encoding.UTF8.GetString(plain);
-        }
-        catch (IOException) { return null; }
+        // Waits a moment while another program holds the file (as for settings.json); then starts without a code.
+        if (!File.Exists(FilePath) || TwinKeys.Core.SettingsStore.ReadWithRetry(FilePath) is not byte[] data) return null;
+        var plain = Unprotect(data);
+        return plain is null ? null : Encoding.UTF8.GetString(plain);
     }
 
     public bool Save(string? code)
