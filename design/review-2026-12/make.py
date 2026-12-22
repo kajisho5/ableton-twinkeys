@@ -4,7 +4,7 @@
 import base64, os, sys
 
 GROUND, FACE, KEY, LINE = '#14161A', '#1D2025', '#2A2E35', '#3A3F47'
-TEXT, SUB, FAINT = '#F1EFEA', '#A3A8B0', '#6F757E'
+TEXT, SUB, FAINT = '#F1EFEA', '#A3A8B0', '#868C95'
 WARN, STOP = '#F2B33D', '#EF5B5B'
 WARN_BG, STOP_BG = '#33290F', '#3A1A1C'
 F = "'Noto Sans CJK JP','Noto Sans JP',sans-serif"
