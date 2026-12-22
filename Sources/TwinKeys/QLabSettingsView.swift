@@ -4,7 +4,7 @@ import TwinKeysCore
 
 /// Settings > QLab (docs/design-qlab.md 4.1, docs/design/qlab-mac-settings.png): what TwinKeys
 /// drives, this Mac's QLab, the cue keys' QLab actions, keeping the two Macs together, and the
-/// two QLabs side by side.
+/// two QLabs side by side. The page title comes from SettingsView.
 struct QLabSettingsSection: View {
     let state: ViewState
     var actions = QLabSettingsActions()
@@ -28,12 +28,6 @@ struct QLabSettingsSection: View {
                 Text(t.qlabTargetHelp).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        } header: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t.qlabSection)
-                Text(t.qlabSubtitle).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
         if st.target.drivesQLab {
             thisMac
@@ -45,23 +39,11 @@ struct QLabSettingsSection: View {
 
     // MARK: This Mac's QLab
 
-    private var stateColor: Color {
-        switch st.qlab.state {
-        case .ready: return Theme.ok
-        case .viewOnly, .stale, .noAnswer, .noWorkspace, .choosingWorkspace, .authorizing: return Theme.warning
-        case .off: return Theme.idleDot
-        default: return Theme.dangerText
-        }
-    }
-
     private var thisMac: some View {
         Section(t.qlabThisMac) {
-            HStack(spacing: 8) {
-                StatusDot(color: stateColor)
-                Text(t.qlabState(st.qlab, port: st.qlabSettings.port)).font(.system(size: Theme.body, weight: .semibold))
-                    .foregroundStyle(st.qlab.state == .ready ? Theme.ok : Theme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            StatusLine(text: t.qlabState(st.qlab, port: st.qlabSettings.port),
+                       tone: st.qlab.state == .ready ? .normal : st.qlab.state == .off ? .quiet : .warning,
+                       mark: st.qlab.state == .ready ? true : st.qlab.state == .off ? nil : false, bold: true)
             if !st.qlab.workspaces.isEmpty {
                 Picker(t.qlabWorkspace, selection: Binding(
                     get: { st.qlab.workspace?.uniqueID ?? st.qlabSettings.workspaceID ?? "" },
@@ -74,11 +56,12 @@ struct QLabSettingsSection: View {
                 Text(t.qlabPasscode)
                 if editingPasscode || !st.qlabPasscodeSet {
                     SecureField("0000", text: $passcode)
-                        .frame(width: 80)
                         .onSubmit(save)
+                        .tkField()
+                        .frame(width: 80)
                     Button(t.qlabPasscodeSave, action: save).buttonStyle(TKButtonStyle(kind: .primary))
                 } else {
-                    Text("●●●●").font(.system(size: Theme.body, design: .monospaced))
+                    Text("●●●●")
                     Button(t.qlabPasscodeChange) { editingPasscode = true; passcode = "" }.buttonStyle(TKButtonStyle())
                 }
                 Spacer()
@@ -100,10 +83,11 @@ struct QLabSettingsSection: View {
 
     private func perm(_ name: String, _ on: Bool) -> some View {
         HStack(spacing: 4) {
-            StatusDot(color: on ? Theme.ok : Theme.idleDot, size: 7)
+            if on { StatusMark(ok: true, size: 9) }
             Text(name).font(.system(size: Theme.caption)).foregroundStyle(on ? Theme.textPrimary : Theme.textSecondary)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(on ? t.valueOn : t.valueOff)
     }
 
     // MARK: Cue key → QLab action
@@ -126,10 +110,7 @@ struct QLabSettingsSection: View {
     private func keyRow(_ k: CueKey) -> some View {
         let a = k.qlabAction
         return HStack(spacing: 12) {
-            Text(k.label).font(.system(size: Theme.body, weight: .semibold)).lineLimit(1)
-                .padding(.horizontal, 6).frame(width: 70, alignment: .center).frame(minHeight: 24)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Theme.windowBackground))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.buttonBorder, lineWidth: 1))
+            KeyCap(label: k.label).frame(width: 70, alignment: .leading)
             HStack(spacing: 6) {
                 Picker("", selection: Binding(get: { a?.action }, set: { new in
                     model.setCueQLab(QLabKeyAction(new, cue: new?.needsCue == true ? (a?.cue ?? "") : nil), k.keycode)
@@ -167,16 +148,9 @@ struct QLabSettingsSection: View {
     }
 
     private func toggle(_ title: String, _ help: String, _ key: WritableKeyPath<QLabSettings, Bool>, warn: Bool = false) -> some View {
-        Toggle(isOn: Binding(get: { st.qlabSettings[keyPath: key] }, set: { v in
+        CheckLine(title: title, help: help, warning: warn, isOn: Binding(get: { st.qlabSettings[keyPath: key] }, set: { v in
             var q = st.qlabSettings; q[keyPath: key] = v; model.setQLabSettings(q)
-        })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(help).font(.system(size: Theme.caption)).foregroundStyle(warn ? Theme.warning : Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .toggleStyle(.checkbox)
+        }))
     }
 
     // MARK: The two QLabs
@@ -189,8 +163,8 @@ struct QLabSettingsSection: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 GridRow {
                     Text("")
-                    Text(me).font(.system(size: Theme.body, weight: .semibold))
-                    Text(other).font(.system(size: Theme.body, weight: .semibold))
+                    Text(me).font(.system(size: Theme.body, weight: .semibold)).lineLimit(1).truncationMode(.middle).help(me)
+                    Text(other).font(.system(size: Theme.body, weight: .semibold)).lineLimit(1).truncationMode(.middle).help(other)
                 }
                 row(t.qlabRowQLab, mine: st.qlab.state.canView ? "\(st.qlab.version ?? "") \(t.qlabConnectedShort)" : t.qlabNotConnectedShort,
                     good: st.qlab.state.canView,
@@ -209,9 +183,7 @@ struct QLabSettingsSection: View {
             }
             .font(.system(size: Theme.body))
             ForEach(warnings, id: \.self) { w in
-                Label(w, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
+                StatusLine(text: w, tone: .warning, mark: false)
             }
         }
     }
@@ -237,9 +209,17 @@ struct QLabSettingsSection: View {
     private func row(_ name: String, mine: String, good: Bool? = nil, theirs: String?, theirsGood: Bool? = nil) -> some View {
         GridRow {
             Text(name).foregroundStyle(Theme.textSecondary)
-            Text(mine).foregroundStyle(good == true ? Theme.ok : good == false ? Theme.warning : Theme.textPrimary).lineLimit(1)
-            Text(theirs ?? "—").foregroundStyle(theirsGood == true ? Theme.ok : theirsGood == false ? Theme.warning : Theme.textPrimary).lineLimit(1)
+            value(mine, good)
+            value(theirs ?? "—", theirsGood)
         }
+    }
+
+    private func value(_ text: String, _ good: Bool?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if good == false { StatusMark(ok: false) }
+            Text(text).lineLimit(1).truncationMode(.middle).help(text)
+        }
+        .foregroundStyle(good == false ? Theme.warning : Theme.textPrimary)
     }
 }
 
@@ -262,51 +242,12 @@ private struct CueNumberField: View {
 
     var body: some View {
         TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
             .focused($focused)
+            .modifier(TKFieldBox(focused: focused))
             .onAppear { text = initial }
             .onSubmit { commit(text) }
             .onChange(of: focused) { if !$0, text != initial { commit(text) } }
-    }
-}
-
-/// Main window: this Mac's QLab and the last QLab command (docs/design-qlab.md 4.1, "直前のキュー").
-struct QLabPanel: View {
-    let state: ViewState
-    private var t: Strings { state.t }
-
-    var body: some View {
-        TKGroup(border: state.qlabLast?.backup == "missing" ? Theme.dangerText : Theme.separator) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    StatusDot(color: state.qlab.state == .ready ? Theme.ok : state.qlab.state.canView ? Theme.warning : Theme.dangerText)
-                    Text(t.qlabState(state.qlab, port: state.qlabSettings.port))
-                        .font(.system(size: Theme.body, weight: .semibold)).lineLimit(2)
-                    Spacer(minLength: 4)
-                    if let b = state.qlabBackup, b.supported, b.state.canView {
-                        Text(t.qlabBackupLinkOK).font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.ok)
-                    }
-                }
-                if let ph = state.qlab.playheadCue {
-                    Text("NEXT ▸ \(ph.title)").font(.system(size: Theme.body, weight: .bold, design: .monospaced)).lineLimit(1)
-                }
-                if let l = state.qlabLast {
-                    HStack(spacing: 8) {
-                        Text(t.qlabLastLine(l)).font(.system(size: Theme.value, weight: .bold)).lineLimit(1)
-                        Text(t.qlabMainResult(l.main) + "  ·  " + t.qlabBackupResult(l.backup))
-                            .font(.system(size: Theme.caption, weight: .semibold))
-                            .foregroundStyle(["missing", "noSuchCue", "notConnected", "noAnswer", "denied", "badPasscode"].contains(l.backup)
-                                             ? Theme.dangerText : l.backup == "corrected" ? Theme.warning : Theme.textSecondary)
-                            .lineLimit(2)
-                    }
-                }
-                if let d = state.qlabDiff {
-                    Text(t.qlabCuesDiffer(d.mainCount, d.backupCount)).font(.system(size: Theme.caption, weight: .semibold))
-                        .foregroundStyle(Theme.warning)
-                }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 #endif

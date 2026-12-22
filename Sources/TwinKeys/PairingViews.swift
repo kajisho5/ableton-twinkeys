@@ -31,12 +31,12 @@ struct PairingPanel: View {
                     .textSelection(.enabled)
             }
             Text(state.pairingCode ?? t.noCodeYet)
-                .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                .font(.system(size: 22, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(state.pairingCode == nil ? Theme.textSecondary : Theme.textPrimary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.groupBackground))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.buttonBorder, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Theme.groupRadius).fill(Theme.groupBackground))
+                .overlay(RoundedRectangle(cornerRadius: Theme.groupRadius).strokeBorder(Theme.buttonBorder, lineWidth: 1))
                 .accessibilityLabel("\\(t.thisMacCode): \\(spelled(state.pairingCode) ?? t.noCodeYet)")
             HStack(spacing: 8) {
                 Button(t.makeNewCode) {
@@ -64,14 +64,11 @@ struct PairingPanel: View {
                 .font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("XXXXX-XXXXX", text: $typed)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 18, weight: .medium, design: .monospaced))
+                .font(.system(size: 18, weight: .medium)).monospacedDigit()
+                .tkField()
                 .onSubmit(save)
                 .accessibilityLabel(t.enterCodeTitle)
-            Text(invalid ? t.invalidCode : t.enterCodeRule)
-                .font(.system(size: Theme.caption))
-                .foregroundStyle(invalid ? Theme.warning : Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            StatusLine(text: invalid ? t.invalidCode : t.enterCodeRule, tone: invalid ? .warning : .quiet, mark: invalid ? false : nil)
             HStack {
                 Spacer()
                 Button(t.cancel) { entering = false }.buttonStyle(TKButtonStyle()).keyboardShortcut(.cancelAction)
@@ -135,18 +132,18 @@ struct ConnectByIPSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 TextField("192.168.1.20", text: $address)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 14, design: .monospaced))
+                    .font(.system(size: 14)).monospacedDigit()
+                    .tkField()
                     .frame(width: 260)
                     .onSubmit(connect)
                     .accessibilityLabel(t.connectByIPTitle)
                 Text(t.portLabel(NetworkService.fixedPort)).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
             }
             if invalid {
-                Text(t.invalidAddress).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning)
+                StatusLine(text: t.invalidAddress, tone: .warning, mark: false)
             }
             if !state.isPaired {
-                Text(t.pairingNeeded).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning)
+                StatusLine(text: t.pairingNeeded, tone: .warning, mark: false)
             }
             Text(t.thisMacAddress(state.localAddresses.isEmpty ? t.noAddress : state.localAddresses.joined(separator: ", ")))
                 .font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)

@@ -14,7 +14,8 @@ struct TwinKeysRemoteApp: App {
                 .onAppear {
                     model.startBrowsing()
                     WatchLink.shared.start(model)    // 2.3 Apple Watch (WatchLink.swift)
-                    // `-landscape` turns the window sideways (screenshots on CI; the simulator starts upright).
+                    // `-landscape` turns the window sideways (iPhone screenshots on CI; an iPad ignores it,
+                    // iOS/Shots turns that one).
                     if ProcessInfo.processInfo.arguments.contains("-landscape") {
                         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
@@ -39,16 +40,6 @@ extension Color {
         if h.count == 6 { Scanner(string: h).scanHexInt64(&v) }
         self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
     }
-    // 1.3 (A1 green LED): the old names point at the A1 palette in iOS/Shared/Theme.swift.
-    static let tkAccent = TK.accent
-    static let tkOK = TK.accent
-    static let tkWarn = TK.yellow
-    static let tkDanger = TK.red
-    static let tkCell = TK.panel
-    static let tkCard = TK.panel
-    static let tkBar = TK.top
-    static let tkBG = TK.bg
-
     init(light: UInt32, dark: UInt32) {
         self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
@@ -61,11 +52,12 @@ extension UIColor {
 }
 
 /// Picks the layout from the space available (never from the device model or orientation name),
-/// as Apple asks for iPhone Duo and resizable windows.
+/// as Apple asks for iPhone Duo and resizable windows. `wide` is the iPad's main layout (sideways);
+/// `medium` is an upright iPad or a smaller window.
 enum LayoutClass {
     case narrowPortrait, narrowLandscape, medium, wide
     static func of(_ size: CGSize) -> LayoutClass {
-        if size.width >= 1000 { return .wide }
+        if size.width >= 1000 && size.width > size.height { return .wide }
         if size.width >= 600 && size.height >= 500 { return .medium }
         if size.width > size.height { return .narrowLandscape }
         return .narrowPortrait
@@ -77,21 +69,13 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            switch model.phase {
-            case .connected: MainView()
-            // Lost the link during a show: keep the main screen (with the switch-to-backup banner).
-            case .failed(let why) where model.wasConnected && why != "code": MainView()
-            // (Waiting for approval shows the pairing screen: it has the 4-digit code.)
-            case .connecting, .searching:
-                if model.wasConnected { MainView() } else { PairView() }
-            default: PairView()
-            }
+            // One MainView for every phase of a show: written once per phase, SwiftUI would rebuild it at
+            // each drop and reconnect, which closes the switch-to-backup sheet under the finger.
+            if model.showsMain { MainView() } else { PairView() }
         }
-        .background(Color.tkBG.ignoresSafeArea())
-        // 1.3: always the dark A1 look, also with the iPhone in Light Mode. The app is used on dark
-        // stages, and the A1 colours (green LEDs, red All Notes Off) are made for a black screen; a light
-        // version would need a second palette that was not designed. Sheets and Settings follow too.
+        .background(TK.ground.ignoresSafeArea())
+        // Always dark, also with the iPhone in Light Mode: the app is used on dark stages.
         .preferredColorScheme(.dark)
-        .tint(TK.accent)
+        .tint(TK.text)
     }
 }

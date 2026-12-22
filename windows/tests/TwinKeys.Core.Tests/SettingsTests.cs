@@ -72,6 +72,41 @@ public class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void AFileAnotherAppHoldsIsNeitherMovedNorOverwritten()
+    {
+        var store = new SettingsStore(dir);
+        store.Save(new AppSettings { SendKeys = false, ManualAddress = "192.168.1.20" });
+        var before = File.ReadAllText(store.SettingsFile);
+        int waited = 0;
+        store.Wait = ms => waited += ms;
+        using (new FileStream(store.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var (s, broken) = store.Load();
+            Assert.Null(broken);
+            Assert.True(store.IsLocked);
+            Assert.InRange(waited, 500, 1000);   // a short start, not a hang
+            Assert.True(s.SendKeys);   // defaults for now
+        }
+        Assert.False(store.TrySave(new AppSettings()));   // a change in this session must not replace the real settings
+        Assert.Equal(before, File.ReadAllText(store.SettingsFile));
+        Assert.Equal([store.SettingsFile], Directory.GetFiles(dir));
+        Assert.Equal("192.168.1.20", new SettingsStore(dir).Load().Settings.ManualAddress);
+    }
+
+    [Fact]
+    public void AFileHeldForAMomentIsReadAfterwards()
+    {
+        var store = new SettingsStore(dir);
+        store.Save(new AppSettings { ManualAddress = "192.168.1.20" });
+        var hold = new FileStream(store.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        int waits = 0;
+        store.Wait = _ => { if (++waits == 3) hold.Dispose(); };
+        Assert.Equal("192.168.1.20", store.Load().Settings.ManualAddress);
+        Assert.False(store.IsLocked);
+        Assert.True(store.TrySave(new AppSettings()));
+    }
+
+    [Fact]
     public void InstanceIdIsWrittenLikeTheMac()
     {
         var s = new AppSettings { InstanceId = Guid.Parse("8f0c2b7e-4d3a-4b8e-9c11-2a6f5e0d9b34") };

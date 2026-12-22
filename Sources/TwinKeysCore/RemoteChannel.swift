@@ -464,6 +464,27 @@ public final class RemoteSession {
     }
 }
 
+/// Mac side: how many connections are kept. A connection that has not proven the pairing code yet
+/// never takes the place of a device (anything on the network can open one and say nothing).
+public enum RemoteSlots {
+    public static let maxDevices = 8
+    public static let maxHandshakes = 32
+
+    public enum Decision: Equatable {
+        case accept
+        /// Close the handshake at this index first.
+        case replace(Int)
+        case refuse
+    }
+
+    /// `devices`: connections that proved the code. `handshakes`: when each of the others was last heard.
+    public static func admit(devices: Int, handshakes: [Double]) -> Decision {
+        if devices >= maxDevices { return .refuse }
+        guard handshakes.count >= maxHandshakes, let oldest = handshakes.indices.min(by: { handshakes[$0] < handshakes[$1] }) else { return .accept }
+        return .replace(oldest)
+    }
+}
+
 /// Mac side: when to ask the person to approve a new device. At most one question at a time, each
 /// with a time limit, and after "Don't Allow", no answer, or the device leaving while asked, that
 /// device id is refused without asking for `coolDown` seconds. So a device that keeps reconnecting

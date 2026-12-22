@@ -5,6 +5,8 @@ export interface DemoText {
   title: string;
   lead: string;
   scenes: string[];
+  /** Clip names [track][scene]; '' is an empty slot. */
+  clips: string[][];
   // phone
   nowPlaying: string;
   next: string;
@@ -168,7 +170,15 @@ export const demoText: Record<Lang, DemoText> = {
   ja: {
     title: '触って試す',
     lead: '架空のデータで動く見本です。この画面は Mac にも Live・QLab にもつながっていません。',
-    scenes: ['オープニング', 'SE 拍手', 'M1 イントロ', 'M1 本編', '暗転', 'M2 イントロ', 'M2 本編', 'エンディング'],
+    scenes: ['客入れ BGM', '開演ベル', 'M1 夜明けの駅', 'SE 雨', 'M2 帰り道', '暗転', 'M3 灯台', 'カーテンコール'],
+    clips: [
+      ['客入れ', '', '夜明けの駅', '', '帰り道', '', '灯台', 'カーテンコール'],
+      ['', '開演ベル', '', '雨', '', '扉', '', '拍手'],
+      ['ロビー', '', '駅', '夜の街', '', '', '波', ''],
+      ['', '', 'クリック', '', 'クリック', '', 'クリック', ''],
+      ['', '', 'パッド', '', 'パッド', '', 'パッド', ''],
+      ['', '', '', '雷', '', '', '汽笛', ''],
+    ],
     nowPlaying: 'いま再生中',
     next: '次',
     left: '残り',
@@ -343,7 +353,15 @@ export const demoText: Record<Lang, DemoText> = {
   en: {
     title: 'Try it',
     lead: 'A working sample with made-up data. This page is not connected to any Mac, to Live or to QLab.',
-    scenes: ['Opening', 'SE Applause', 'M1 Intro', 'M1 Main', 'Blackout', 'M2 Intro', 'M2 Main', 'Ending'],
+    scenes: ['House Music', 'Show Bell', 'M1 Dawn Station', 'SE Rain', 'M2 Way Home', 'Blackout', 'M3 Lighthouse', 'Curtain Call'],
+    clips: [
+      ['House', '', 'Dawn Station', '', 'Way Home', '', 'Lighthouse', 'Curtain Call'],
+      ['', 'Bell', '', 'Rain', '', 'Door', '', 'Applause'],
+      ['Lobby', '', 'Station', 'Night Street', '', '', 'Waves', ''],
+      ['', '', 'Click', '', 'Click', '', 'Click', ''],
+      ['', '', 'Pad', '', 'Pad', '', 'Pad', ''],
+      ['', '', '', 'Thunder', '', '', 'Ship Horn', ''],
+    ],
     nowPlaying: 'Now playing',
     next: 'Next',
     left: 'Left',

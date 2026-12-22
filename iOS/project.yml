@@ -37,9 +37,9 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
-        # Landscape first: the iPhone layout is designed for landscape; portrait still works.
+        # Landscape first (the iPad's main layout is sideways); portrait still works.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationPortrait]
-        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown]
         NSLocalNetworkUsageDescription: "TwinKeys Remote finds TwinKeys on your Macs on the local network to control Live."
         NSBonjourServices: [_twinkeys-remote._tcp]
         ITSAppUsesNonExemptEncryption: false

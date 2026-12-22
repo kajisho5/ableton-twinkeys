@@ -151,6 +151,5 @@ extension Strings {
         }
     }
     var qlabLinkOK: String { "QLab ✓" }
-    var qlabBackupLinkOK: String { s("Backup’s QLab ✓", "バックアップの QLab ✓") }
 }
 #endif

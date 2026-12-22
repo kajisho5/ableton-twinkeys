@@ -155,7 +155,13 @@ final class RemoteServer {
     }
 
     private func accept(_ c: NWConnection) {
-        guard let pairing, clients.count < 8 else { c.cancel(); return }
+        guard let pairing else { c.cancel(); return }
+        let handshakes = clients.filter { !$0.value.proven }.map { $0 }
+        switch RemoteSlots.admit(devices: clients.count - handshakes.count, handshakes: handshakes.map(\.value.lastHeard)) {
+        case .accept: break
+        case let .replace(i): close(handshakes[i].key, handshakes[i].value)
+        case .refuse: c.cancel(); return
+        }
         let client = Client(conn: c, session: RemoteSession(serverWith: pairing))
         let key = ObjectIdentifier(c)
         clients[key] = client
@@ -203,6 +209,7 @@ final class RemoteServer {
         case let .message(m):
             if !c.proven {
                 // The first sealed message proves the device holds its key.
+                guard clients.values.filter(\.proven).count < RemoteSlots.maxDevices else { close(key, c); return }
                 c.proven = true
                 decideApproval(key, c)
             }

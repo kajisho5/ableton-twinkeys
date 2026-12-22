@@ -70,6 +70,14 @@ final class QLabClient {
         }
     }
 
+    /// The number of the cue standing by, asked now (`QLabEngine.askNext`); `done` on `queue`.
+    func askNext(_ done: @escaping (String?) -> Void) {
+        queue.async { [weak self] in
+            guard let self, self.running else { done(nil); return }
+            self.engine.askNext(done)
+        }
+    }
+
     func follow(_ number: String?) {
         queue.async { [weak self] in _ = self?.engine.follow(mainNumber: number) }
     }

@@ -206,6 +206,15 @@ public sealed class SettingsStore(string directory)
 {
     public string Directory { get; } = directory;
     public string SettingsFile => Path.Combine(Directory, "settings.json");
+    /// <summary>
+    /// settings.json is there but could not be opened (another program holds it): defaults are in use
+    /// and nothing is written this time, so the person's settings are still there on the next start.
+    /// </summary>
+    public bool IsLocked { get; private set; }
+    /// <summary>How often and how long (ms) to wait for a file another program holds.</summary>
+    private const int OpenTries = 10, OpenWait = 100;
+    /// <summary>Waits that many ms (tests do not really wait).</summary>
+    internal Action<int> Wait { get; set; } = Thread.Sleep;
     public string LogsDirectory => Path.Combine(Directory, "Logs");
 
     public static string DefaultDirectory =>
@@ -216,11 +225,20 @@ public sealed class SettingsStore(string directory)
     {
         if (File.Exists(SettingsFile))
         {
-            string? text = null;
-            try { text = File.ReadAllText(SettingsFile); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            if (text is not null && AppSettings.FromJson(text) is AppSettings s) return (s, null);
+            if (ReadWithRetry(SettingsFile, Wait) is not byte[] bytes)
+            {
+                IsLocked = true;
+                return (new AppSettings(), null);
+            }
+            using var reader = new StreamReader(new MemoryStream(bytes));
+            if (AppSettings.FromJson(reader.ReadToEnd()) is AppSettings s) return (s, null);
             var backup = Path.Combine(Directory, $"settings.broken-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}.json");
-            try { File.Move(SettingsFile, backup, overwrite: false); } catch (IOException) { }
+            try { File.Move(SettingsFile, backup, overwrite: false); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                IsLocked = true;   // never write over a file that could not be kept
+                return (new AppSettings(), null);
+            }
             var d = new AppSettings();
             TrySave(d);
             return (d, Path.GetFileName(backup));
@@ -228,6 +246,22 @@ public sealed class SettingsStore(string directory)
         var fresh = new AppSettings();
         TrySave(fresh);
         return (fresh, null);
+    }
+
+    /// <summary>The file's bytes; waits up to a second while another program holds it. Null: it could not be opened.</summary>
+    public static byte[]? ReadWithRetry(string file) => ReadWithRetry(file, Thread.Sleep);
+
+    private static byte[]? ReadWithRetry(string file, Action<int> wait)
+    {
+        for (int i = 1; ; i++)
+        {
+            try { return File.ReadAllBytes(file); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (i >= OpenTries) return null;
+                wait(OpenWait);
+            }
+        }
     }
 
     public void Save(AppSettings s)
@@ -240,6 +274,7 @@ public sealed class SettingsStore(string directory)
 
     public bool TrySave(AppSettings s)
     {
+        if (IsLocked) return false;
         try { Save(s); return true; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }

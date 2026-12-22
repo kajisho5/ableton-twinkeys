@@ -81,6 +81,7 @@
   <data name="OpenMidiSetup" xml:space="preserve"><value>準備の方法…</value></data>
   <data name="TestVersionNote" xml:space="preserve"><value>試験版：まだ本物の Windows PC で試していません。</value></data>
   <data name="ProblemSettingsBroken" xml:space="preserve"><value>settings.json を読めませんでした。{0} として残し、初期設定で起動しました。</value></data>
+  <data name="ProblemSettingsLocked" xml:space="preserve"><value>settings.json を開けませんでした（ほかのアプリが使っています）。今回は初期設定で動き、このファイルは書き換えません。TwinKeys を終了して開き直してください。</value></data>
   <data name="ProblemNoChaCha" xml:space="preserve"><value>この Windows では TwinKeys の通信を暗号化できません（ChaCha20-Poly1305 には Windows 11 が必要です）。接続できません。</value></data>
   <data name="ProblemListen" xml:space="preserve"><value>ほかのコンピューターからの接続を待ち受けられませんでした（UDP）。</value></data>
   <data name="ProblemDuplicateId" xml:space="preserve"><value>ほかのコンピューターが同じ TwinKeys の ID を使っています（このPCの設定をコピーしたため）。どちらかの settings.json を消して、TwinKeys を開き直してください。</value></data>

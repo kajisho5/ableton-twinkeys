@@ -197,7 +197,10 @@ public sealed class BridgeClient : IDisposable
             JsonObject? obj;
             try { obj = JsonNode.Parse(buffer.AsSpan(0, n)) as JsonObject; }
             catch (JsonException) { continue; }
-            if (obj is not null) Handle(obj);
+            if (obj is null) continue;
+            // One message that cannot be read (for example a name that is not valid UTF-16) is skipped; it must not end the app.
+            try { Handle(obj); }
+            catch (Exception e) { Log?.Invoke($"Live Bridge: skipped a message ({e.GetType().Name}: {e.Message})"); }
         }
     }
 

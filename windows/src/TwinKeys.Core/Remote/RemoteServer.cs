@@ -194,8 +194,24 @@ public sealed class RemoteServer : IDisposable
                     CloseLocked(c);
                     return;
                 }
+                catch (Exception e)
+                {
+                    // For example text that is not valid UTF-16: end this connection, never the app (a show may be running).
+                    Log?.Invoke($"Remote: closed a connection (unreadable data: {e.GetType().Name})");
+                    CloseLocked(c);
+                    return;
+                }
             }
-            foreach (var e in events) Handle(e, c);
+            try
+            {
+                foreach (var e in events) Handle(e, c);
+            }
+            catch (Exception e)
+            {
+                Log?.Invoke($"Remote: closed the connection to {c.Who}: {e}");
+                Close(c);
+                return;
+            }
         }
     }
 

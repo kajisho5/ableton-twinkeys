@@ -14,7 +14,7 @@ interface Props {
 }
 const { lang } = Astro.props;
 const d = demoText[lang];
-const data = demoData(d.scenes);
+const data = demoData(d.scenes, d.clips);
 // The page is built ahead of time: draw the first state at a fixed moment; the script takes over.
 const now = 0;
 const st = initial(data, now);
@@ -448,7 +448,7 @@ const qPlay = 8; // 13 Thunder 1
 
   function start(root: HTMLElement) {
     const t: DemoText = JSON.parse(root.querySelector('[data-demo-text]')!.textContent || '{}');
-    const data = demoData(t.scenes);
+    const data = demoData(t.scenes, t.clips);
     const names = t.q.cues;
     const hashMode = (): Mode => (location.hash === QLAB_HASH ? 'qlab' : 'live');
     let s: DemoState = initial(data, Date.now(), hashMode());

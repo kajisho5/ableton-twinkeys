@@ -2,7 +2,7 @@
 import SwiftUI
 import TwinKeysCore
 
-// 2.4 console takeover (experimental): docs/design-v2.4-ql.md, docs/design/mac-ql-dark.
+// 2.4 console takeover (experimental): docs/design-v2.4-ql.md, docs/design/review-2026-12/all-mac-desk.png.
 
 /// The window's banner after a takeover or restore (or when the console could not be moved).
 struct DeskBanner: View {
@@ -13,30 +13,8 @@ struct DeskBanner: View {
 
     static func shows(_ d: DeskSnapshot) -> Bool { d.move != nil || d.refusal != nil || d.canRestore }
 
-    private struct Line { var text: String; var warning: Bool }
-
     var body: some View {
-        TKGroup(border: hasProblem ? Theme.warning : Theme.accent) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) { texts; Spacer(); button }
-                VStack(alignment: .leading, spacing: 8) { texts; button }
-            }
-            .padding(12)
-        }
-    }
-
-    private var texts: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(desk.refusal != nil ? Theme.warning : Theme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line.text).font(.system(size: Theme.caption))
-                    .foregroundStyle(line.warning ? Theme.warning : Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .combine)
+        Notice(title: title, lines: lines, warning: hasProblem) { button }
     }
 
     @ViewBuilder private var button: some View {
@@ -62,16 +40,16 @@ struct DeskBanner: View {
         }
     }
 
-    private var lines: [Line] {
+    private var lines: [NoticeLine] {
         guard desk.refusal == nil, let m = desk.move else { return [] }
-        var out: [Line] = []
-        if m.kind == .takeover && !m.readLevels { out.append(Line(text: t.deskFixedUsed, warning: false)) }
+        var out: [NoticeLine] = []
+        if m.kind == .takeover && !m.readLevels { out.append(NoticeLine(text: t.deskFixedUsed, warning: false)) }
         switch m.check {
-        case .waiting: if !m.running { out.append(Line(text: t.deskCheckWaiting, warning: false)) }
-        case .ok: out.append(Line(text: t.deskCheckOK, warning: false))
-        case .notPossible: out.append(Line(text: t.deskCheckNotPossible, warning: false))
-        case .interrupted: out.append(Line(text: t.deskCheckInterrupted, warning: true))
-        case let .mismatches(list): out += list.map { Line(text: t.deskMismatch($0), warning: true) }
+        case .waiting: if !m.running { out.append(NoticeLine(text: t.deskCheckWaiting, warning: false)) }
+        case .ok: out.append(NoticeLine(text: t.deskCheckOK, warning: false))
+        case .notPossible: out.append(NoticeLine(text: t.deskCheckNotPossible, warning: false))
+        case .interrupted: out.append(NoticeLine(text: t.deskCheckInterrupted, warning: true))
+        case let .mismatches(list): out += list.map { NoticeLine(text: t.deskMismatch($0), warning: true) }
         }
         return out
     }
@@ -93,34 +71,40 @@ struct DeskSettingsActions {
     var check: () -> Void = {}
 }
 
-/// Settings > Console (Yamaha), laid out as docs/design/mac-ql-dark (left).
-struct DeskSettingsSection: View {
+/// Settings > Console (Yamaha), laid out as docs/design/review-2026-12/all-mac-desk.png: one
+/// assignment per row, the main Mac's channel first, then the backup's, then the level.
+struct DeskSettingsPage: View {
     let state: ViewState
     let actions: DeskSettingsActions
     private var t: Strings { state.t }
     private var d: DeskSettings { state.deskSettings }
 
     var body: some View {
-        Section(t.deskSection) {
+        VStack(alignment: .leading, spacing: 22) {
             Group {
-                Text(t.deskSubtitle).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                modelAndAddress
-                statusLine
+                VStack(alignment: .leading, spacing: 8) {
+                    modelAndAddress
+                    status
+                }
                 DeskChannelTable(state: state, actions: actions)
-                unreadableBox
                 triggerChoice
                 fadeChoice
-                Toggle(isOn: binding(\.pullMainToMinusInfinity)) { Text(t.deskPullMain) }
-                    .toggleStyle(.checkbox)
+                Toggle(t.deskPullMain, isOn: binding(\.pullMainToMinusInfinity)).toggleStyle(TKCheckboxStyle())
+                unreadable
             }
             .disabled(!d.enabled)
-            .opacity(d.enabled ? 1 : 0.5)
-            Toggle(isOn: binding(\.enabled)) { Text(t.deskExperimental) }
-                .toggleStyle(.checkbox)
-            Text(t.deskOnlyFaders).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(t.deskExperimental, isOn: binding(\.enabled)).toggleStyle(TKCheckboxStyle())
+                note(t.deskOnlyFaders)
+            }
         }
+        .font(.system(size: Theme.body))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func note(_ s: String) -> some View {
+        Text(s).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func binding(_ key: WritableKeyPath<DeskSettings, Bool>) -> Binding<Bool> {
@@ -131,28 +115,31 @@ struct DeskSettingsSection: View {
         })
     }
 
+    private func heading(_ s: String) -> some View {
+        Text(s).font(.system(size: Theme.cellText, weight: .bold)).accessibilityAddTraits(.isHeader)
+    }
+
     // MARK: Model, address, check
 
     private var modelAndAddress: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                fieldLabel(t.deskModel)
+        HStack(alignment: .center, spacing: 10) {
+            Text(t.deskModel).foregroundStyle(Theme.textSecondary)
+            DeskMenu(label: t.deskModel, value: d.model.displayName) {
                 Picker(t.deskModel, selection: modelBinding) {
                     ForEach(DeskModel.allCases) { m in Text(m.displayName).tag(m) }
                 }
+                .pickerStyle(.inline)
                 .labelsHidden()
-                .frame(width: 190)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                fieldLabel(t.deskAddress)
-                DeskTextField(text: d.host, placeholder: "192.168.0.128") { (v: String) in
-                    var n = d
-                    n.host = v.trimmingCharacters(in: .whitespaces)
-                    actions.update(n)
-                }
-                .frame(width: 170)
-                .accessibilityLabel(t.deskAddress)
+            .frame(width: 130)
+            Text(t.deskAddress).foregroundStyle(Theme.textSecondary).padding(.leading, 10)
+            DeskTextField(text: d.host, placeholder: "192.168.0.128") { (v: String) in
+                var n = d
+                n.host = v.trimmingCharacters(in: .whitespaces)
+                actions.update(n)
             }
+            .frame(width: 140)
+            .accessibilityLabel(t.deskAddress)
             Button(t.deskCheck, action: actions.check)
                 .buttonStyle(TKButtonStyle())
                 .disabled(!state.deskActive)
@@ -168,90 +155,73 @@ struct DeskSettingsSection: View {
         })
     }
 
-    private func fieldLabel(_ s: String) -> some View {
-        Text(s).font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.textSecondary)
-    }
+    // MARK: Status
 
-    // MARK: Status line
+    private struct StatusInfo { var tone: Tone; var text: String; var detail: String?; var mark: Bool? }
 
-    private struct StatusInfo { var color: Color; var text: String; var detail: String? }
-
-    private var statusLine: some View {
+    private var status: some View {
         let info = statusInfo
         return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                StatusDot(color: info.color)
-                Text(info.text).font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(info.color == Theme.idleDot ? Theme.textSecondary : info.color)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            if let detail = info.detail {
-                Text(detail).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            StatusLine(text: info.text, tone: info.tone, mark: info.mark)
+            if let detail = info.detail { note(detail) }
             if !d.model.readVerified {
-                Text(t.deskReadUnverified(d.model.shortName)).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
+                StatusLine(text: t.deskReadUnverified(d.model.shortName), tone: .warning, mark: false)
             }
-            Text(peerAndPort).font(.system(size: Theme.caption))
-                .foregroundStyle(peerNotConnected ? Theme.warning : Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if peerNotConnected {
+                StatusLine(text: t.deskPeerNotConnected(otherName), tone: .warning, mark: false)
+            }
+            note(peerConnected ? t.deskPeerConnected(otherName) + t.s("  ·  ", "・") + t.deskPortNote : t.deskPortNote)
         }
     }
 
-    /// The other Mac runs its console link but is not connected to the console.
+    private var otherName: String { state.deskOtherName ?? t.linkOtherMac }
+
+    /// What the other Mac told about its own console link (nothing while it is not linked or runs
+    /// an older version).
+    private var peerConnected: Bool { d.enabled && state.peerDesk?.isConnected == true }
     private var peerNotConnected: Bool {
         guard d.enabled, let p = state.peerDesk else { return false }
         return p != .off && !p.isConnected
     }
 
-    /// "The other Mac (…) is connected too · TCP 49280 (…)": what the other Mac told about its own
-    /// console link (nothing while it is not linked or runs an older version).
-    private var peerAndPort: String {
-        let name = state.deskOtherName ?? t.linkOtherMac
-        guard d.enabled, let p = state.peerDesk, p != .off else { return t.deskPortNote }
-        return (p.isConnected ? t.deskPeerConnected(name) : t.deskPeerNotConnected(name)) + t.s("  ·  ", " ・ ") + t.deskPortNote
-    }
-
     private var statusInfo: StatusInfo {
         let m = d.model.shortName
-        if !d.enabled { return StatusInfo(color: Theme.idleDot, text: t.deskStatusOff) }
-        if d.host.isEmpty { return StatusInfo(color: Theme.idleDot, text: t.deskStatusNoAddress) }
-        if !d.hasValidHost { return StatusInfo(color: Theme.warning, text: t.deskStatusBadAddress) }
-        guard let snap = state.desk else { return StatusInfo(color: Theme.idleDot, text: t.deskStatusConnecting(m)) }
+        func quiet(_ s: String) -> StatusInfo { StatusInfo(tone: .quiet, text: s) }
+        func bad(_ s: String, _ detail: String? = nil) -> StatusInfo { StatusInfo(tone: .warning, text: s, detail: detail, mark: false) }
+        if !d.enabled { return quiet(t.deskStatusOff) }
+        if d.host.isEmpty { return quiet(t.deskStatusNoAddress) }
+        if !d.hasValidHost { return bad(t.deskStatusBadAddress) }
+        guard let snap = state.desk else { return quiet(t.deskStatusConnecting(m)) }
         switch snap.status {
-        case .connecting: return StatusInfo(color: Theme.idleDot, text: t.deskStatusConnecting(m))
-        case .checking: return StatusInfo(color: Theme.idleDot, text: t.deskStatusChecking)
-        case .reading: return StatusInfo(color: Theme.ok, text: t.deskStatusReading(m))
-        case .stale: return StatusInfo(color: Theme.warning, text: t.deskStatusStale(m))
-        case let .fixedLevels(unconfirmed):
-            return StatusInfo(color: Theme.warning, text: t.deskStatusFixed, detail: unconfirmed ? t.deskStatusFixedUnconfirmed : nil)
-        case .cannotRead: return StatusInfo(color: Theme.warning, text: t.deskStatusCannotRead)
-        case .notReachable:
-            return StatusInfo(color: Theme.dangerText, text: t.deskStatusNotReachable(m), detail: d.model.supportsOSC ? nil : t.deskStatusQLNoOther)
+        case .connecting: return quiet(t.deskStatusConnecting(m))
+        case .checking: return quiet(t.deskStatusChecking)
+        case .reading:
+            let mine = t.deskStatusReading(m)
+            return peerConnected ? StatusInfo(tone: .normal, text: t.deskBothConnected, detail: mine, mark: true)
+                : StatusInfo(tone: .normal, text: mine, mark: true)
+        case .stale: return bad(t.deskStatusStale(m))
+        case let .fixedLevels(unconfirmed): return bad(t.deskStatusFixed, unconfirmed ? t.deskStatusFixedUnconfirmed : nil)
+        case .cannotRead: return bad(t.deskStatusCannotRead)
+        case .notReachable: return bad(t.deskStatusNotReachable(m), d.model.supportsOSC ? nil : t.deskStatusQLNoOther)
         }
     }
 
     // MARK: When levels cannot be read
 
-    private var unreadableBox: some View {
+    private var unreadable: some View {
         VStack(alignment: .leading, spacing: 4) {
-            fieldLabel(t.deskUnreadableTitle)
-            Text(t.deskUnreadableLead).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle(isOn: binding(\.useFixedLevels)) { Text(t.deskUseFixed) }
-                .toggleStyle(.checkbox)
-            Text(t.deskUseFixedNote).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning)
-                .fixedSize(horizontal: false, vertical: true)
+            heading(t.deskUnreadableTitle)
+            note(t.deskUnreadableLead)
+            Toggle(t.deskUseFixed, isOn: binding(\.useFixedLevels)).toggleStyle(TKCheckboxStyle())
+            note(t.deskUseFixedNote)
         }
     }
 
-    // MARK: When switching
+    // MARK: How to switch
 
     private var triggerChoice: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            fieldLabel(t.deskWhenSwitching)
+        VStack(alignment: .leading, spacing: 2) {
+            heading(t.deskWhenSwitching).padding(.bottom, 4)
             radio(.confirm, t.deskTriggerConfirm, t.deskTriggerConfirmDetail)
             radio(.automatic, t.deskTriggerAuto, t.deskTriggerAutoDetail)
         }
@@ -260,15 +230,15 @@ struct DeskSettingsSection: View {
     private func radio(_ value: DeskTrigger, _ title: String, _ detail: String) -> some View {
         let on = d.trigger == value
         return Button { actions.setTrigger(value) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(on ? Theme.accent : Theme.textSecondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: Theme.body, weight: on ? .semibold : .regular))
-                    Text(detail).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 15))
+                Text(title).font(.system(size: Theme.cellText, weight: .semibold)).frame(width: 110, alignment: .leading)
+                Text(detail).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .foregroundStyle(d.enabled ? Theme.textPrimary : Theme.textSecondary)
+            .frame(minHeight: Theme.controlHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -280,7 +250,7 @@ struct DeskSettingsSection: View {
 
     private var fadeChoice: some View {
         VStack(alignment: .leading, spacing: 6) {
-            fieldLabel(t.deskFade)
+            heading(t.deskFade)
             HStack(spacing: 8) {
                 ForEach(DeskSettings.fades, id: \.self) { f in fadeButton(f) }
             }
@@ -303,9 +273,18 @@ struct DeskSettingsSection: View {
     }
 }
 
-/// The channel table, written by Mac: this Mac's channel ⇄ the other Mac's channel, and the
-/// level now of the channel of the Mac that is the main (when levels are read) or the level to
-/// raise to (otherwise). The same table is on both Macs (the columns swap places there).
+/// Column widths of the channel table.
+private enum DeskColumn {
+    static let kind: CGFloat = 80
+    static let main: CGFloat = 170
+    static let backup: CGFloat = 160
+    static let level: CGFloat = 110
+    static let number: CGFloat = 46
+}
+
+/// The channel table: the main Mac's channel, the backup Mac's channel, and the level now of the
+/// main's channel (when levels are read) or the level to raise to (otherwise). The same table is on
+/// both Macs.
 private struct DeskChannelTable: View {
     let state: ViewState
     let actions: DeskSettingsActions
@@ -313,7 +292,10 @@ private struct DeskChannelTable: View {
     private var d: DeskSettings { state.deskSettings }
     private var me: String { state.deskMeID }
     private var other: String { state.deskOtherID }
-    private var otherName: String { state.deskOtherName ?? t.linkOtherMac }
+    /// The sounding channel is the main Mac's: this Mac's while it is the main.
+    private var main: String { state.sendKeys ? me : other }
+    private var backup: String { state.sendKeys ? other : me }
+    private func name(_ id: String) -> String { id == me ? state.deskMeName : state.deskOtherName ?? t.linkOtherMac }
 
     /// Levels are shown only while they are being read.
     private var reading: Bool {
@@ -322,43 +304,53 @@ private struct DeskChannelTable: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(t.deskMapping).font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.textSecondary)
-            if !d.rows.isEmpty { header }
-            ForEach(Array(d.rows.enumerated()), id: \.element.id) { i, row in rowView(i, row) }
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(t.deskMapping).font(.system(size: Theme.cellText, weight: .bold)).accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 6)
+            if !d.rows.isEmpty { header; Hairline() }
+            ForEach(Array(d.rows.enumerated()), id: \.element.id) { i, row in
+                rowView(i, row)
+                Hairline()
+            }
+            HStack(spacing: 14) {
                 Button(t.deskAddRow, action: addRow)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(TKButtonStyle())
                     .disabled(d.newRow(me: me, other: other) == nil)
-                Text(t.deskRowHint).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
+                Text(t.deskRowHint).foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.top, 12)
             ForEach(Array(d.problems(me: me, other: other).enumerated()), id: \.offset) { _, p in
-                Text(t.deskProblem(p, model: d.model.shortName)).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning)
+                StatusLine(text: t.deskProblem(p, model: d.model.shortName), tone: .warning, mark: false).padding(.top, 6)
             }
         }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text(t.deskColumnKind).frame(width: DeskRowView.kindWidth, alignment: .leading)
-            Text(t.deskColumnMac(state.deskMeName)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            Text("⇄").frame(width: DeskRowView.arrowWidth)
-            Text(t.deskColumnMac(otherName)).lineLimit(1).frame(width: DeskRowView.otherWidth, alignment: .leading)
-            Text(reading ? t.deskColumnLevel : t.deskColumnFixed).frame(width: DeskRowView.levelWidth, alignment: .leading)
-            Color.clear.frame(width: 24)
+        HStack(alignment: .top, spacing: 0) {
+            Text(t.deskColumnKind).frame(width: DeskColumn.kind, alignment: .leading)
+            column(t.deskColumnMain, name(main)).frame(width: DeskColumn.main, alignment: .leading)
+            column(t.deskColumnBackup, name(backup)).frame(width: DeskColumn.backup, alignment: .leading)
+            Text(reading ? t.deskColumnLevel : t.deskColumnFixed).frame(width: DeskColumn.level, alignment: .leading)
+            Spacer(minLength: 0)
         }
-        .font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+        .foregroundStyle(Theme.textSecondary)
+        .padding(.bottom, 6)
         .accessibilityHidden(true)
     }
 
+    private func column(_ title: String, _ mac: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+            Text(mac).font(.system(size: Theme.caption)).lineLimit(1).truncationMode(.middle).padding(.trailing, 8).help(mac)
+        }
+    }
+
     private func rowView(_ i: Int, _ row: DeskRow) -> some View {
-        // The sounding channel is the main Mac's: this Mac's while it is the main.
-        let mac = state.sendKeys ? me : other
-        let ch = DeskChannel(row.kind, row.channels[mac] ?? 0)
+        let ch = DeskChannel(row.kind, row.channels[main] ?? 0)
         let level = reading ? state.desk?.levels[ch] : nil
-        return DeskRowView(index: i, row: row, model: d.model, me: me, other: other,
-                           meName: state.deskMeName, otherName: otherName, level: level,
+        return DeskRowView(index: i, row: row, model: d.model, main: main, backup: backup,
+                           mainName: name(main), backupName: name(backup), level: level,
                            fresh: state.desk?.fresh.contains(ch) == true, t: t,
                            onChange: { r in replace(i, r) }, onRemove: { remove(i) })
     }
@@ -386,69 +378,66 @@ private struct DeskChannelTable: View {
 }
 
 private struct DeskRowView: View {
-    static let kindWidth: CGFloat = 84
-    static let arrowWidth: CGFloat = 16
-    static let otherWidth: CGFloat = 140
-    static let levelWidth: CGFloat = 96
     let index: Int
     let row: DeskRow
     let model: DeskModel
     /// The two Macs' keys in `row.channels`.
-    let me: String
-    let other: String
-    let meName: String
-    let otherName: String
+    let main: String
+    let backup: String
+    let mainName: String
+    let backupName: String
     /// The main Mac's channel's level as read, or nil: show the fixed level to raise to.
     let level: Int?
     let fresh: Bool
     let t: Strings
     let onChange: (DeskRow) -> Void
     let onRemove: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     private var limit: Int { max(1, model.channelLimit(row.kind)) }
 
     var body: some View {
-        HStack(spacing: 8) {
-            kindCell.frame(width: Self.kindWidth, alignment: .leading)
-            HStack(spacing: 6) {
-                channelField(row.channels[me], label: t.deskMacChannel(meName, row: index + 1), set: setMine)
-                DeskTextField(text: row.name, placeholder: t.deskNamePlaceholder, onCommit: setName)
+        HStack(spacing: 0) {
+            kindCell.frame(width: DeskColumn.kind, alignment: .leading)
+            HStack(spacing: 8) {
+                channelField(main, mainName)
+                DeskTextField(text: row.name, placeholder: t.deskNamePlaceholder, quiet: true, onCommit: setName)
+                    .accessibilityLabel(t.deskNameFor(index + 1))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text("⇄").foregroundStyle(Theme.textSecondary).frame(width: Self.arrowWidth).accessibilityHidden(true)
-            HStack(spacing: 6) {
-                channelField(row.channels[other], label: t.deskMacChannel(otherName, row: index + 1), set: setOthers)
-                if !row.name.isEmpty {
-                    Text(row.name).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                }
+            .padding(.trailing, 14)
+            .frame(width: DeskColumn.main, alignment: .leading)
+            HStack(spacing: 10) {
+                channelField(backup, backupName)
+                Text(row.name).font(.system(size: Theme.cellText)).lineLimit(1).truncationMode(.tail).help(row.name)
             }
-            .frame(width: Self.otherWidth, alignment: .leading)
-            levelCell.frame(width: Self.levelWidth, alignment: .leading)
-            Button(action: onRemove) { Image(systemName: "minus.circle") }
-                .buttonStyle(.borderless)
-                .frame(width: 24)
-                .help(t.deskRemoveRow)
-                .accessibilityLabel(t.deskRemoveRow)
+            .padding(.trailing, 14)
+            .frame(width: DeskColumn.backup, alignment: .leading)
+            levelCell.frame(width: DeskColumn.level, alignment: .leading)
+            Spacer(minLength: 0)
+            Button(t.deskRemove, action: onRemove)
+                .buttonStyle(TKTextButtonStyle())
+                .accessibilityLabel(t.deskRemoveRow(index + 1))
         }
+        .foregroundStyle(isEnabled ? Theme.textPrimary : Theme.textSecondary)
+        .frame(minHeight: 44)
     }
 
     @ViewBuilder private var kindCell: some View {
         if model.hasStereoIn || row.kind == .stereoIn {
-            Picker(t.deskColumnKind, selection: Binding(get: { row.kind }, set: setKind)) {
-                Text(t.deskKindInput).tag(DeskChannelKind.input)
-                Text(t.deskKindStereo).tag(DeskChannelKind.stereoIn)
+            DeskMenu(label: t.deskColumnKind, value: row.kind == .stereoIn ? t.deskKindStereo : t.deskKindInput, boxed: false) {
+                Picker(t.deskColumnKind, selection: Binding(get: { row.kind }, set: setKind)) {
+                    Text(t.deskKindInput).tag(DeskChannelKind.input)
+                    Text(t.deskKindStereo).tag(DeskChannelKind.stereoIn)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-            .labelsHidden()
+            .padding(.trailing, 8)
         } else {
-            Text(t.deskKindInput)
-                .font(.system(size: Theme.caption, weight: .semibold))
-                .padding(.horizontal, 8).frame(minHeight: 22)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Theme.buttonBackground))
+            Text(t.deskKindInput).font(.system(size: Theme.cellText))
         }
     }
 
-    private func setMine(_ n: Int) { var r = row; r.channels[me] = n; onChange(r) }
-    private func setOthers(_ n: Int) { var r = row; r.channels[other] = n; onChange(r) }
     private func setName(_ v: String) { var r = row; r.name = String(v.prefix(40)); onChange(r) }
 
     private func setFixedLevel(_ v: String) {
@@ -463,36 +452,57 @@ private struct DeskRowView: View {
         var r = row
         r.kind = k
         let top = max(1, model.channelLimit(k))
-        for key in [me, other] {
+        for key in [main, backup] {
             if let n = r.channels[key] { r.channels[key] = min(top, max(1, n)) }
         }
         onChange(r)
     }
 
-    private func channelField(_ n: Int?, label: String, set: @escaping (Int) -> Void) -> some View {
+    private func channelField(_ mac: String, _ macName: String) -> some View {
         let top = limit
-        return DeskTextField(text: n.map { "\($0)" } ?? "", placeholder: "–") { (v: String) in
+        return DeskTextField(text: row.channels[mac].map { "\($0)" } ?? "", placeholder: "–", centered: true) { (v: String) in
             guard let x = Int(v.trimmingCharacters(in: .whitespaces)) else { return }
-            set(min(top, max(1, x)))
+            var r = row
+            r.channels[mac] = min(top, max(1, x))
+            onChange(r)
         }
-        .frame(width: 48)
-        .accessibilityLabel(label)
+        .frame(width: DeskColumn.number)
+        .accessibilityLabel(t.deskMacChannel(macName, row: index + 1))
         .help("1–\(top)")
     }
 
     @ViewBuilder private var levelCell: some View {
         if let level {
-            Text(DeskLevel.text(level))
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(fresh ? Theme.ok : Theme.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(DeskLevel.text(level)).font(.system(size: Theme.cellText, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(fresh && isEnabled ? Theme.textPrimary : Theme.textSecondary)
+                if !fresh { Text(t.deskLevelOld).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning) }
+            }
+            .accessibilityElement(children: .combine)
         } else {
-            HStack(spacing: 4) {
-                DeskTextField(text: DeskLevel.number(row.fixedLevel), placeholder: "0.0", onCommit: setFixedLevel)
-                    .frame(width: 58)
+            HStack(spacing: 6) {
+                DeskTextField(text: DeskLevel.number(row.fixedLevel), placeholder: "0.0", centered: true, onCommit: setFixedLevel)
+                    .frame(width: 64)
                     .accessibilityLabel(t.deskFixedLevelFor(index + 1))
-                Text("dB").font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
+                Text("dB").foregroundStyle(Theme.textSecondary)
             }
         }
+    }
+}
+
+/// Pop-up button as high as the text fields next to it.
+private struct DeskMenu<Items: View>: View {
+    let label: String
+    let value: String
+    var boxed = true
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        let menu = Menu { items } label: { Text(value).font(.system(size: Theme.cellText)) }
+            .menuStyle(.borderlessButton)
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+        if boxed { menu.modifier(TKFieldBox()) } else { menu.frame(minHeight: Theme.controlHeight) }
     }
 }
 
@@ -501,14 +511,20 @@ private struct DeskRowView: View {
 private struct DeskTextField: View {
     let text: String
     let placeholder: String
+    var centered = false
+    var quiet = false
     let onCommit: (String) -> Void
     @State private var value = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         TextField(placeholder, text: $value)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.plain)
+            .font(.system(size: Theme.cellText, weight: centered ? .semibold : .regular))
+            .monospacedDigit()
+            .multilineTextAlignment(centered ? .center : .leading)
             .focused($focused)
+            .modifier(TKFieldBox(focused: focused, quiet: quiet))
             .onAppear { value = text }
             .onChange(of: text) { value = $0 }
             .onChange(of: focused) { if !$0 { commit() } }

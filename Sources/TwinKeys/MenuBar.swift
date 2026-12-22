@@ -64,7 +64,8 @@ struct MenuBarMenu: View {
     private var t: Strings { model.state.t }
 
     var body: some View {
-        Text(model.state.headline)
+        Text(model.state.summary.text)
+        if model.state.link != .notConnected { Text(model.state.headline) }
         if case .connected = model.state.link { Text(model.state.detail) }
         Divider()
         if let name = model.state.approvalRequest {

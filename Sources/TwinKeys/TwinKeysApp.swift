@@ -33,7 +33,7 @@ struct TwinKeysApp: App {
             ContentView(state: model.state, actions: model.actions)
                 .onAppear { model.start() }     // already started at launch; harmless
         }
-        .defaultSize(width: 560, height: 420)
+        .defaultSize(width: Theme.mainWindow.width, height: Theme.mainWindow.height)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button(model.state.t.aboutMenu) { model.showAbout() }
@@ -76,7 +76,7 @@ struct TwinKeysApp: App {
             MenuBarMenu(model: model)
         } label: {
             Image(nsImage: MenuBarIcon.image(model.state.menuBarIconKind))
-                .accessibilityLabel("TwinKeys: \(model.state.headline)")
+                .accessibilityLabel("TwinKeys: \(model.state.summary.text)")
         }
         .menuBarExtraStyle(.menu)
     }

@@ -165,7 +165,8 @@ final class QLabPlannerTests: XCTestCase {
     func testBackupGoesWhenStandingByOnTheSameCue() {
         let p = QLabPlanner.plan(QLabCommand(action: .go, expect: "13"), workspace: ws, cues: cues,
                                  playhead: QLabCueRef(uniqueID: "u13", number: "13"), asBackup: true)
-        XCTAssertEqual(p, .send([OSCMessage("/workspace/W/go")], code: .ok))
+        // By its id: a plain /go would run whatever QLab stands by on when it arrives.
+        XCTAssertEqual(p, .send([OSCMessage("/workspace/W/cue_id/u13/go")], code: .ok))
     }
 
     func testBackupOnAnotherCueGoesTheMainsCueByUniqueID() {
@@ -215,6 +216,8 @@ final class QLabPlannerTests: XCTestCase {
         // The second tap saw the same "next" (QLab has moved on): a double press, not "next changed".
         XCTAssertEqual(QLabPlanner.mainCheck(go, playhead: QLabCueRef(uniqueID: "u14", number: "14"), refuseStale: true, guardState: &g, now: 10.2), .doublePress)
         XCTAssertEqual(QLabPlanner.mainCheck(go, playhead: ph, refuseStale: true, guardState: &g, now: 10.6), .ok)
+        // The same GO from a cue key (no expect) and from an iPhone.
+        XCTAssertEqual(QLabPlanner.mainCheck(QLabCommand(action: .go), playhead: QLabCueRef(uniqueID: "u14", number: "14"), refuseStale: true, guardState: &g, now: 10.7), .doublePress)
         // Panic is never merged.
         XCTAssertEqual(QLabPlanner.mainCheck(QLabCommand(action: .panic), playhead: ph, refuseStale: true, guardState: &g, now: 10.61), .ok)
         XCTAssertEqual(QLabPlanner.mainCheck(QLabCommand(action: .panic), playhead: ph, refuseStale: true, guardState: &g, now: 10.62), .ok)

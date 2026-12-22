@@ -12,7 +12,8 @@ namespace TwinKeys.App.Tray;
 /// The notification-area (tray) icon and its right-click menu (docs/design-windows.md 3.3,
 /// docs/design/windows-tray-*.png): connection state, All Notes Off, Connect / Disconnect, Key
 /// Capture, Open TwinKeys, Settings…, Start at Sign-in, Quit TwinKeys. Shell_NotifyIcon with a hidden
-/// message-only window; the menu is a standard Win32 pop-up menu.
+/// top-level window (a message-only window would not get the broadcasts "the taskbar was made again"
+/// and "the computer goes to sleep"); the menu is a standard Win32 pop-up menu.
 /// Icon: filled with a green dot when connected, outline when not, with "!" while reconnecting.
 /// </summary>
 internal sealed unsafe class TrayIcon : IDisposable
@@ -52,7 +53,7 @@ internal sealed unsafe class TrayIcon : IDisposable
             };
             RegisterClassExW(in wc);
         }
-        hwnd = CreateWindowExW(0, "TwinKeysTrayWindow", "TwinKeys", 0, 0, 0, 0, 0, HWND_MESSAGE, 0, GetModuleHandleW(null), 0);
+        hwnd = CreateWindowExW(0, "TwinKeysTrayWindow", "TwinKeys", 0, 0, 0, 0, 0, 0, 0, GetModuleHandleW(null), 0);
         Add();
         timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(500);
@@ -81,8 +82,11 @@ internal sealed unsafe class TrayIcon : IDisposable
     {
         shownIcon = iconIdle;
         shownTip = "TwinKeys";
+        var old = Data(0);
+        Shell_NotifyIconW(NIM_DELETE, ref old);   // fails when there is none
         var d = Data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
         added = Shell_NotifyIconW(NIM_ADD, ref d);
+        if (!added) return;   // no taskbar yet (right after sign-in): the timer tries again
         Shell_NotifyIconW(NIM_SETVERSION, ref d);
         Update();
     }
@@ -103,7 +107,7 @@ internal sealed unsafe class TrayIcon : IDisposable
 
     private void Update()
     {
-        if (!added) return;
+        if (!added) { Add(); return; }
         var (title, _, icon) = State();
         var tip = ("TwinKeys — " + title);
         if (tip.Length > 120) tip = tip[..120];
@@ -184,6 +188,15 @@ internal sealed unsafe class TrayIcon : IDisposable
                 {
                     self.Add();   // Explorer restarted: the icon must be added again
                     return 0;
+                }
+                else if (msg == WM_POWERBROADCAST && wParam is PBT_APMSUSPEND or PBT_APMRESUMEAUTOMATIC)
+                {
+                    self.model.KeyEventsMissed(wParam == PBT_APMSUSPEND ? "going to sleep" : "waking up");
+                    return 1;
+                }
+                else if (msg == WM_CLOSE)
+                {
+                    return 0;   // not the window to close TwinKeys with (it would only lose the icon)
                 }
             }
         }

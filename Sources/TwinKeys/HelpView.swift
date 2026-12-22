@@ -17,7 +17,7 @@ struct HelpView: View {
                 Button(t.openLocalNetworkSettings, action: actions.openLocalNetworkSettings)
                     .buttonStyle(TKButtonStyle())
                 Spacer()
-                // The blue button is the one Return presses; Esc also closes the sheet.
+                // The filled button is the one Return presses; Esc also closes the sheet.
                 Button(t.done, action: onClose)
                     .buttonStyle(TKButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)

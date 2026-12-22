@@ -30,7 +30,13 @@ public sealed partial class SettingsWindow : Window
         AppWindow.SetIcon(WindowHelpers.AssetPath("TwinKeys.ico"));
         WindowHelpers.Resize(this, 860, 640);
         model.LanguageChanged += Rebuild;
-        Closed += (_, _) => model.LanguageChanged -= Rebuild;
+        Closed += (_, _) =>
+        {
+            model.LanguageChanged -= Rebuild;
+            // Closed with "Add Key…" or a text box open: the keys go to the cues again, whatever those still report.
+            model.StopLearning();
+            model.ClearOwnInput(this);
+        };
         Rebuild();
     }
 
@@ -129,16 +135,16 @@ public sealed partial class SettingsWindow : Window
 
     private void TrackFocus(Control c)
     {
-        c.GotFocus += (_, _) => model.OwnInputHasFocus = true;
-        c.LostFocus += (_, _) => model.OwnInputHasFocus = false;
+        c.GotFocus += (_, _) => model.SetOwnInput(this, c, true);
+        c.LostFocus += (_, _) => model.SetOwnInput(this, c, false);
     }
 
     private async Task<ContentDialogResult> ShowDialog(ContentDialog d)
     {
         d.XamlRoot = Content.XamlRoot;
-        model.OwnInputHasFocus = true;
+        model.SetOwnInput(this, d, true);
         try { return await d.ShowAsync(); }
-        finally { model.OwnInputHasFocus = false; }
+        finally { model.SetOwnInput(this, d, false); }
     }
 
     // MARK: Cue keys

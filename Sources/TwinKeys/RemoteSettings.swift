@@ -2,21 +2,18 @@
 import SwiftUI
 import TwinKeysCore
 
-/// Settings > Live, and Settings > iPhone and iPad (TwinKeys Remote, 2.0).
-struct RemoteSettings: View {
+/// Settings > Live.
+struct LiveSettings: View {
     @ObservedObject var model: AppModel
     @State private var installError: String?
     private var t: Strings { model.state.t }
 
     var body: some View {
         Section(t.liveSection) {
-            HStack(spacing: 8) {
-                StatusDot(color: !model.state.liveConnected ? Theme.idleDot : model.state.bridgeNeedsRestart ? Theme.warning : Theme.ok)
-                Text(model.state.liveConnected ? t.liveConnected : t.liveNotConnected)
-            }
+            StatusLine(text: model.state.liveConnected ? t.liveConnected : t.liveNotConnected,
+                       tone: model.state.liveConnected ? .normal : .quiet, mark: model.state.liveConnected ? true : nil, bold: true)
             if model.state.bridgeNeedsRestart {
-                Text(t.bridgeNeedsRestart).font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
+                StatusLine(text: t.bridgeNeedsRestart, tone: .warning, mark: false)
             }
             Text(t.liveHowTo).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -26,32 +23,35 @@ struct RemoteSettings: View {
                 Button(t.showBridgeFolder) { model.revealBridgeFolder() }.buttonStyle(TKButtonStyle())
             }
             if let installError {
-                Text(installError).font(.system(size: Theme.caption)).foregroundStyle(Theme.warning)
+                StatusLine(text: installError, tone: .warning, mark: false)
             }
         }
+    }
+}
+
+/// Settings > iPhone Remote: iPhones and iPads (TwinKeys Remote, 2.0).
+struct RemoteSettings: View {
+    @ObservedObject var model: AppModel
+    private var t: Strings { model.state.t }
+
+    var body: some View {
         Section(t.remoteSection) {
-            Toggle(isOn: Binding(get: { model.state.remoteEnabled }, set: { model.setRemoteEnabled($0) })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t.remoteEnabled)
-                    Text(t.remoteHelp).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .toggleStyle(.checkbox)
+            CheckLine(title: t.remoteEnabled, help: t.remoteHelp,
+                      isOn: Binding(get: { model.state.remoteEnabled }, set: { model.setRemoteEnabled($0) }))
             Text(t.allowedDevices).font(.system(size: Theme.caption, weight: .semibold)).foregroundStyle(Theme.textSecondary)
             if model.state.approvedDevices.isEmpty {
                 Text(t.noAllowedDevices).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
             }
             ForEach(model.state.approvedDevices) { d in
                 HStack {
-                    Text(d.name)
+                    Text(d.name).lineLimit(1).truncationMode(.middle).help(d.name)
                     Spacer()
                     Text(d.approvedAt, style: .date).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
                     Button(t.removeDevice) { model.removeDevice(d.id) }.buttonStyle(TKButtonStyle())
                 }
             }
             if model.state.remoteClients > 0 {
-                Text(t.remoteConnected(model.state.remoteClients)).font(.system(size: Theme.caption)).foregroundStyle(Theme.ok)
+                StatusLine(text: t.remoteConnected(model.state.remoteClients), mark: true)
             }
         }
     }

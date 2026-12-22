@@ -4,11 +4,7 @@
 name: testflight
 
 on:
-  # Before this workflow is on main (where "Run workflow" needs it), a change to
-  # iOS/testflight-request.txt on the work branch sends a build too.
-  push:
-    branches: [claude/new-session-k8s13h]
-    paths: [iOS/testflight-request.txt]
+  # Only by hand: a push trigger once sent a build every time the work branch was set back to main.
   workflow_dispatch:
     inputs:
       xcode:
@@ -22,6 +18,11 @@ on:
 
 permissions:
   contents: read
+
+# Two uploads at once could take the same build number.
+concurrency:
+  group: testflight
+  cancel-in-progress: false
 
 jobs:
   ios:

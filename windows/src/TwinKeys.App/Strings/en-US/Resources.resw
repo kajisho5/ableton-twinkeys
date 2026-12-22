@@ -81,6 +81,7 @@
   <data name="OpenMidiSetup" xml:space="preserve"><value>How to Set Up…</value></data>
   <data name="TestVersionNote" xml:space="preserve"><value>Test version: not yet tested on a real Windows PC.</value></data>
   <data name="ProblemSettingsBroken" xml:space="preserve"><value>settings.json could not be read. It was kept as {0} and default settings are in use.</value></data>
+  <data name="ProblemSettingsLocked" xml:space="preserve"><value>settings.json could not be opened (another app is using it). TwinKeys runs with default settings this time and leaves the file as it is. Quit and reopen TwinKeys.</value></data>
   <data name="ProblemNoChaCha" xml:space="preserve"><value>This Windows cannot encrypt TwinKeys traffic (ChaCha20-Poly1305 needs Windows 11). Connecting will not work.</value></data>
   <data name="ProblemListen" xml:space="preserve"><value>Could not start listening for other computers (UDP).</value></data>
   <data name="ProblemDuplicateId" xml:space="preserve"><value>Another computer uses the same TwinKeys ID (its settings were copied from this PC). Delete settings.json on one of them and restart TwinKeys there.</value></data>

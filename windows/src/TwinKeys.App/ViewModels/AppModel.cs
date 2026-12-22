@@ -32,14 +32,16 @@ internal sealed class AppModel : ObservableObject, IDisposable
     private readonly DnsSdDiscovery discovery;
     private readonly Timer ticker;
     private readonly Timer liveTicker;
-    private readonly MainLossWatch mainLoss = new();
+    private readonly AutoReconnect reconnect = new();
+    private readonly KeyLearner learner;
+    /// <summary>Ends the search for a host name of the last session (the person did something else).</summary>
+    private CancellationTokenSource? hostSearch;
+    private bool keepsAwake;
     private readonly RemoteAdvertiser remoteAdvertiser = new();
     private readonly object remoteLock = new();
     private RemoteStatus? statusSnapshot;
     private double lastStatusBroadcast;
     private PairingSecret? secret;
-    private Action<KeyInput>? learner;
-    private bool userDisconnected;
     private bool disposed;
 
     public AppSettings Settings { get; }
@@ -65,7 +67,9 @@ internal sealed class AppModel : ObservableObject, IDisposable
     /// <summary>A problem to show at the top of the window (null: none).</summary>
     public string? Problem { get; private set; }
     /// <summary>True while a text box or a dialog of TwinKeys has the keyboard (keys then go there, not to cues; as on the Mac).</summary>
-    public volatile bool OwnInputHasFocus;
+    public bool OwnInputHasFocus => ownInput;
+    private volatile bool ownInput;
+    private readonly HashSet<(object Window, object Part)> ownInputs = [];
     /// <summary>The last test note reached the port without an error.</summary>
     public bool TestSendWorked { get; private set; }
 
@@ -78,6 +82,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
     public AppModel(DispatcherQueue ui)
     {
         this.ui = ui;
+        learner = new KeyLearner(() => clock.Elapsed.TotalSeconds);
         store = new SettingsStore(SettingsStore.DefaultDirectory);
         var (settings, broken) = store.Load();
         Settings = settings;
@@ -85,6 +90,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
         log.Write($"TwinKeys for Windows {Version} starting ({System.Runtime.InteropServices.RuntimeInformation.OSDescription}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
         Strings.Use(Settings.Language);
         if (broken is not null) Problem = Strings.Current.F("ProblemSettingsBroken", broken);
+        if (store.IsLocked) Problem = Strings.Current["ProblemSettingsLocked"];
         if (!SecureChannel.IsSupported) Problem = Strings.Current["ProblemNoChaCha"];
 
         Midi = new WinMmMidiOut(Settings.MidiPortName) { Log = log.Write };
@@ -93,6 +99,11 @@ internal sealed class AppModel : ObservableObject, IDisposable
         Conductor = new Conductor(Settings.InstanceId, DisplayName, Settings, Midi, Net,
             () => clock.Elapsed.TotalSeconds, () => (ulong)clock.Elapsed.Ticks * 100);
         Conductor.Log = log.Write;
+        Conductor.OnPeerGoodbye = peer =>
+        {
+            reconnect.SaidGoodbye(peer, discovery?.Peers ?? []);
+            ui.TryEnqueue(() => hostSearch?.Cancel());   // someone ended the link: do not look for that computer any more
+        };
         Conductor.OnRoleChange = isMain => ui.TryEnqueue(() => RoleChanged(isMain));
         // Backup: Live commands forwarded by the main run on this PC's Live, and the main is told what Live did.
         Conductor.OnLiveCommandRun = (cmd, answer) =>
@@ -123,7 +134,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
             Log = log.Write,
             EndPointChanged = (id, ep) => Net.SetDiscovered(id, ep),
             PeersChanged = _ => ui.TryEnqueue(PeersChanged),
-            DuplicateId = () => ui.TryEnqueue(() => { Problem = Strings.Current["ProblemDuplicateId"]; Changed?.Invoke(); }),
+            DuplicateId = () => ui.TryEnqueue(ReportDuplicateId),
         };
         Conductor.IsKnownPeer = discovery.IsVisible;
         try
@@ -138,6 +149,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
 
         hook.OnKey = OnKey;
         hook.OnHotKey = OnHotKey;
+        hook.OnEventsMissed = Conductor.ReleaseHeldKeys;
         hook.Log = log.Write;
         hook.Start();
         RegisterHotKeys();
@@ -155,7 +167,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
 
         // Connect again to the computer used last time (by IP address now; by name when mDNS sees it).
         if (Settings.LastPeerId?.StartsWith(PeerInfo.ManualPrefix, StringComparison.Ordinal) == true && Settings.ManualAddress is string addr)
-            _ = ConnectByAddressAsync(addr);
+            _ = ReconnectByAddressAsync(addr);
     }
 
     public ConductorSnapshot Snapshot() => Conductor.Snapshot();
@@ -198,14 +210,41 @@ internal sealed class AppModel : ObservableObject, IDisposable
     }
 
     /// <summary>"When the main computer has stopped": the other computer was linked and has stopped answering, and this PC only receives.</summary>
-    public bool MainLost(ConductorSnapshot s)
+    public bool MainLost => Conductor.MainLost;
+
+    private bool duplicateIdReported;
+
+    /// <summary>Told again at each look on the network: shown once, so the person can close it.</summary>
+    private void ReportDuplicateId()
     {
-        double now = clock.Elapsed.TotalSeconds;
-        lock (mainLoss)
-        {
-            mainLoss.Update(s.Link, now);
-            return !s.SendKeys && !s.ClaimsMain && mainLoss.IsLost(now);
-        }
+        if (duplicateIdReported) return;
+        duplicateIdReported = true;
+        Problem = Strings.Current["ProblemDuplicateId"];
+        Changed?.Invoke();
+    }
+
+    /// <summary>The person read the problem and closed it.</summary>
+    public void DismissProblem()
+    {
+        Problem = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Key-ups may have been missed (sleep): no cue key stays down.</summary>
+    public void KeyEventsMissed(string why)
+    {
+        log.Write("Power: " + why);
+        Conductor.ReleaseHeldKeys();
+        hook.KeyEventsMissed();
+    }
+
+    /// <summary>While linked, this PC does not go to sleep by itself (as on the Mac): nobody touches a backup. On the UI thread, which owns the setting.</summary>
+    private void KeepAwake(bool on)
+    {
+        if (on == keepsAwake || disposed) return;
+        if (NativeMethods.SetThreadExecutionState(on ? NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED : NativeMethods.ES_CONTINUOUS) == 0)
+            log.Write("Sleep could not be " + (on ? "held off" : "allowed again"));
+        keepsAwake = on;
     }
 
     // MARK: TwinKeys Remote (phase 3)
@@ -309,6 +348,8 @@ internal sealed class AppModel : ObservableObject, IDisposable
     private void RefreshRemoteStatus()
     {
         var snap = Conductor.Snapshot();
+        bool linked = snap.LinkedPeer is not null;
+        if (linked != keepsAwake) ui.TryEnqueue(() => KeepAwake(linked));
         string? peerName = snap.LinkedPeer is string p ? snap.PeerNames.GetValueOrDefault(p) ?? Peers.FirstOrDefault(x => x.Id == p)?.Name ?? p : null;
         var cue = snap.LastCue is CueStatus c
             ? new RemoteStatus.CueSummary(c.Label, c.Memo, c.Count, c.Delivery switch
@@ -360,12 +401,15 @@ internal sealed class AppModel : ObservableObject, IDisposable
     {
         var peers = discovery.Peers;
         Conductor.Prune(peers.Select(p => p.Id).ToHashSet());
-        // The computer used last time is back on the network: connect to it again (unless the person disconnected).
-        var s = Conductor.Snapshot();
-        if (s.Link is LinkStateMachine.State.Idle && !userDisconnected && s.IsPaired
-            && Settings.LastPeerId is string last && peers.Any(p => p.Id == last && p.IsCompatible))
-            Conductor.Connect(last);
+        ConnectToLastPeer(peers);
         Changed?.Invoke();
+    }
+
+    /// <summary>The computer used last time is on the network: connect to it again (unless someone ended the link).</summary>
+    private void ConnectToLastPeer(IReadOnlyList<PeerInfo> peers)
+    {
+        var s = Conductor.Snapshot();
+        if (s.Link is LinkStateMachine.State.Idle && s.IsPaired && reconnect.Target(Settings.LastPeerId, peers) is string last) Conductor.Connect(last);
     }
 
     private void RoleChanged(bool isMain)
@@ -382,7 +426,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
 
     private bool OnKey(KeyInput k)
     {
-        if (learner is Action<KeyInput> learn)
+        if (learner.Current is Action<KeyInput> learn)
         {
             if (!k.IsDown || KeyIds.IsModifier(k.KeyCode)) return false;
             if (!k.IsRepeat) ui.TryEnqueue(() => learn(k));
@@ -417,14 +461,30 @@ internal sealed class AppModel : ObservableObject, IDisposable
     }
 
     /// <summary>"Add Key…": the next key presses go to <paramref name="onKey"/> instead of the cues.</summary>
-    public void StartLearning(Action<KeyInput> onKey) => learner = onKey;
-    public void StopLearning() => learner = null;
+    public void StartLearning(Action<KeyInput> onKey) => learner.Start(onKey);
+    public void StopLearning() => learner.Stop();
+
+    /// <summary>A text box or dialog (<paramref name="part"/>) of a TwinKeys window got or lost the keyboard. On the UI thread.</summary>
+    public void SetOwnInput(object window, object part, bool on)
+    {
+        if (on) ownInputs.Add((window, part));
+        else ownInputs.Remove((window, part));
+        ownInput = ownInputs.Count > 0;
+    }
+
+    /// <summary>The window is gone, and it may not have said that its text box or dialog is.</summary>
+    public void ClearOwnInput(object window)
+    {
+        ownInputs.RemoveWhere(x => ReferenceEquals(x.Window, window));
+        ownInput = ownInputs.Count > 0;
+    }
 
     // MARK: Connection
 
     public void Connect(PeerInfo p)
     {
-        userDisconnected = false;
+        hostSearch?.Cancel();
+        reconnect.Connected();
         Settings.LastPeerId = p.Id;
         Save();
         Conductor.Connect(p.Id);
@@ -432,7 +492,8 @@ internal sealed class AppModel : ObservableObject, IDisposable
 
     public void Disconnect()
     {
-        userDisconnected = true;
+        hostSearch?.Cancel();
+        reconnect.Disconnected();
         Conductor.Disconnect();
     }
 
@@ -451,21 +512,33 @@ internal sealed class AppModel : ObservableObject, IDisposable
     public async Task<bool> ConnectByAddressAsync(string text)
     {
         if (ManualAddress.Parse(text) is not (string host, ushort port)) return false;
-        IPAddress? addr;
-        if (!IPAddress.TryParse(host, out addr))
-        {
-            try { addr = (await Dns.GetHostAddressesAsync(host)).OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).FirstOrDefault(); }
-            catch (SocketException) { addr = null; }
-        }
-        if (addr is null) return false;
-        var placeholder = PeerInfo.ManualPrefix + text.Trim();
-        Net.SetManual(placeholder, new IPEndPoint(addr, port));
-        userDisconnected = false;
-        Settings.ManualAddress = text.Trim();
+        if (await ManualAddress.ResolveAsync(host) is not IPAddress addr) return false;
+        hostSearch?.Cancel();
+        ConnectTo(text.Trim(), new IPEndPoint(addr, port));
+        return true;
+    }
+
+    private void ConnectTo(string address, IPEndPoint ep)
+    {
+        var placeholder = PeerInfo.ManualPrefix + address;
+        Net.SetManual(placeholder, ep);
+        reconnect.Connected();
+        Settings.ManualAddress = address;
         Settings.LastPeerId = placeholder;
         Save();
         Conductor.Connect(placeholder);
-        return true;
+    }
+
+    /// <summary>
+    /// At the start: the typed address of last time. A host name is looked up until it is found (right after
+    /// sign-in the network is often not up yet), unless the person or the other computer connects meanwhile.
+    /// </summary>
+    private async Task ReconnectByAddressAsync(string text)
+    {
+        if (ManualAddress.Parse(text) is not (string host, ushort port)) return;
+        var search = hostSearch = new CancellationTokenSource();
+        if (await ManualAddress.ResolveWithRetryAsync(host, search.Token) is not IPAddress addr || search.IsCancellationRequested || disposed) return;
+        if (Conductor.Snapshot().Link is LinkStateMachine.State.Idle) ConnectTo(text.Trim(), new IPEndPoint(addr, port));
     }
 
     public void Panic() => Conductor.Panic();
@@ -574,6 +647,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
         Conductor.SetPairing(s);
         secret = s;
         ConfigureRemote();
+        ConnectToLastPeer(discovery.Peers);
         Changed?.Invoke();
         return true;
     }
@@ -635,6 +709,7 @@ internal sealed class AppModel : ObservableObject, IDisposable
         if (disposed) return;
         disposed = true;
         log.Write("Quitting");
+        hostSearch?.Cancel();
         Conductor.PrepareForQuit();
         Net.Flush(TimeSpan.FromSeconds(1));
         ticker.Dispose();

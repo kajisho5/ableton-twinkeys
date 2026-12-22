@@ -20,35 +20,39 @@ extension Color {
     }
 }
 
-/// All colors and sizes in one place. Contrast ratios are listed in docs/design.md (3.5).
+/// All colors and sizes in one place (docs/design-review-2026-12.md). No color while everything is
+/// fine; yellow needs attention; red is only the button that stops the sound.
 enum Theme {
-    static let windowBackground = Color.dynamic(light: 0xECECEC, dark: 0x1F1F21)
-    static let groupBackground = Color.dynamic(light: 0xFFFFFF, dark: 0x2C2C2E)
-    static let separator = Color.dynamic(light: 0xD1D1D6, dark: 0x3D3D40)
-    static let textPrimary = Color.dynamic(light: 0x1D1D1F, dark: 0xF2F2F7)
-    static let textSecondary = Color.dynamic(light: 0x5F5F64, dark: 0xAEAEB2)
-    static let accent = Color.dynamic(light: 0x0060C7, dark: 0x5AA9FF)
-    static let accentFill = Color.dynamic(light: 0x0060C7, dark: 0x1A66CC)
-    static let ok = Color.dynamic(light: 0x1B7A31, dark: 0x4FD06A)
-    static let warning = Color.dynamic(light: 0x8A5A00, dark: 0xF2B13A)
-    static let dangerFill = Color.dynamic(light: 0xC0241A, dark: 0xC0241A)
-    /// Red text and borders ("No confirmation"): 6.0:1 on white, 5.3:1 on the dark group background.
-    static let dangerText = Color.dynamic(light: 0xC0241A, dark: 0xFF6B5E)
-    static let selectedRow = Color.dynamic(light: 0xDCE9FA, dark: 0x23364F)
-    static let buttonBackground = Color.dynamic(light: 0xFFFFFF, dark: 0x3A3A3C)
-    static let buttonHover = Color.dynamic(light: 0xF0F0F2, dark: 0x48484A)
-    static let buttonPressed = Color.dynamic(light: 0xE2E2E6, dark: 0x545458)
-    static let buttonBorder = Color.dynamic(light: 0x8E8E93, dark: 0x7C7C80)   // ≥ 3:1 against the group background
-    static let idleDot = Color.dynamic(light: 0x6E6E73, dark: 0x8E8E93)
+    static let windowBackground = Color.dynamic(light: 0xF4F3F0, dark: 0x1E2023)
+    static let groupBackground = Color.dynamic(light: 0xFFFFFF, dark: 0x282B2F)
+    static let sidebar = Color.dynamic(light: 0xEBE9E4, dark: 0x191B1E)
+    static let sidebarSelection = Color.dynamic(light: 0xD9D6CF, dark: 0x34383E)
+    static let separator = Color.dynamic(light: 0xD9D7D1, dark: 0x3C4046)
+    static let textPrimary = Color.dynamic(light: 0x1B1D20, dark: 0xF1EFEA)
+    static let textSecondary = Color.dynamic(light: 0x5C6168, dark: 0xA9AEB6)
+    static let warning = Color.dynamic(light: 0x855600, dark: 0xF2B33D)
+    static let warningBackground = Color.dynamic(light: 0xFBF0D6, dark: 0x33290F)
+    static let stop = Color.dynamic(light: 0xB3261E, dark: 0xEF5B5B)
+    static let stopBackground = Color.dynamic(light: 0xFBEAE8, dark: 0x3A1A1C)
+    static let stopHover = Color.dynamic(light: 0xF8DFDC, dark: 0x331719)
+    static let buttonBackground = Color.dynamic(light: 0xFFFFFF, dark: 0x34383E)
+    static let buttonHover = Color.dynamic(light: 0xEFEEEA, dark: 0x3E434A)
+    static let buttonPressed = Color.dynamic(light: 0xE2E0DA, dark: 0x494F57)
+    static let buttonBorder = Color.dynamic(light: 0x9A9DA3, dark: 0x5B616A)
 
     static let body: CGFloat = 13
-    static let caption: CGFloat = 11
-    static let value: CGFloat = 17
+    static let caption: CGFloat = 12
+    static let cellText: CGFloat = 14
+    static let columnTitle: CGFloat = 17
+    static let headline: CGFloat = 20
+    static let pageTitle: CGFloat = 21
     static let controlHeight: CGFloat = 28
-    static let outerPadding: CGFloat = 16
-    static let groupSpacing: CGFloat = 18
-    static let groupRadius: CGFloat = 8
-    static let buttonRadius: CGFloat = 6
+    static let outerPadding: CGFloat = 20
+    static let groupRadius: CGFloat = 10
+    static let buttonRadius: CGFloat = 7
+    /// The main table's first column (row names).
+    static let labelColumn: CGFloat = 126
     static let minWindow = CGSize(width: 440, height: 330)
+    static let mainWindow = CGSize(width: 600, height: 500)
 }
 #endif

@@ -131,9 +131,10 @@ public final class Conductor: @unchecked Sendable {
     private var linkEpoch = UInt8.random(in: 0...255)
     /// The other Mac's (session, epoch) last seen.
     private var peerEpoch: (session: UInt32, epoch: UInt8)?
-    /// A hello from a new session of the linked peer, not yet trusted: it could be a replay of
-    /// an old capture. It is used only once a packet sealed with its nonce opens.
-    private var pendingHello: (peer: String, session: UInt32, seq: UInt32, nonce: [UInt8], name: String)?
+    /// Hellos from a new session of a peer already known in another one, not yet trusted: each could
+    /// be a replay of an old capture. One is used only once a packet sealed with its nonce opens.
+    private struct PendingHello { var peer: String; var session: UInt32; var seq: UInt32; var nonce: [UInt8]; var name: String }
+    private var pendingHellos: [PendingHello] = []
     private var cueCount = 0
     /// The peer sent `features` with the cue bit (it answers cues).
     private var peerAnswersCues = false
@@ -251,10 +252,11 @@ public final class Conductor: @unchecked Sendable {
             guard let k = knownPeer else { return nil }
             if let nonce = peerNonces[k], let p = try? channel.open(bytes, peerNonce: nonce) {
                 packet = p
-            } else if let h = pendingHello, h.peer == k, let p = try? channel.open(bytes, peerNonce: h.nonce) {
+            } else if let h = pendingHellos.first(where: { $0.peer == k && (try? channel.open(bytes, peerNonce: $0.nonce)) != nil }),
+                      let p = try? channel.open(bytes, peerNonce: h.nonce) {
                 // The peer really restarted (an old capture cannot seal with our current nonce):
                 // take its new session now.
-                pendingHello = nil
+                pendingHellos.removeAll { $0.peer == k }
                 // Keep the list of the peer's earlier sessions: they must stay refused.
                 var f = filters[k] ?? SequenceFilter()
                 _ = f.accept(session: h.session, seq: h.seq)
@@ -307,10 +309,11 @@ public final class Conductor: @unchecked Sendable {
             // A hello from another session while the link is up: the peer restarted, or someone
             // replays an old hello. Answer it, but change nothing until the new session proves
             // itself (see the open above). The route is not rebound either.
-            pendingHello = (peer, packet.session, packet.seq, nonce, name)
+            keepPending(PendingHello(peer: peer, session: packet.session, seq: packet.seq, nonce: nonce, name: name))
             sendBody(.helloAck(instanceID: instanceID, nonce: channel.myNonce, name: displayName), to: peer)
             return nil
         }
+        if let route = receivedUnproven(packet, from: peer, now) { return route }
         var f = filters[peer] ?? SequenceFilter()
         let orderFree: Bool
         switch packet.body {
@@ -464,9 +467,11 @@ public final class Conductor: @unchecked Sendable {
             peerQLabCues = pc
         case let .remoteSummary(phones, watch):
             guard link.peer == peer else { return peer }
+            peerKnowsRoles = true
             peerRemote = RemoteSummary(phones: Int(phones), watch: WatchLevel(rawValue: watch) ?? .absent)
         case let .desk(d):
             guard link.peer == peer, link.isConnected else { return peer }
+            peerKnowsRoles = true
             let (adopt, replies) = deskShare.received(d, me: myID, peer: peer, myName: displayName, peerName: name(of: peer), now: now)
             for r in replies { sendBody(.desk(r), to: peer) }
             if let adopt {
@@ -476,15 +481,21 @@ public final class Conductor: @unchecked Sendable {
         case let .roleClaim(ms):
             guard link.peer == peer, link.isConnected else { return peer }
             seenClaim = max(seenClaim, ms)
-            let theirsNewer = ms > mainClaim || (ms == mainClaim && peer > myID)
+            peerKnowsRoles = true
+            // A claim while we are handing over is the answer to it, whatever its clock says.
+            let theirsNewer = handover != nil || ms > mainClaim || (ms == mainClaim && peer > myID)
             if theirsNewer {
+                // Its iPhone's values are the newer ones now.
+                unsentLatest.removeAll()
+                handover = nil
                 if sendKeys || mainClaim > 0 { becomeReceiver() }
             } else if mainClaim > 0 {
                 sendBody(.roleClaim(millis: mainClaim), to: peer)    // ours is newer: tell them now
             }
         case .roleHandover:
             guard link.peer == peer, link.isConnected else { return peer }
-            claimMainLocked()
+            // Repeated (our claim was lost on the way): say it again, not a new claim.
+            if mainClaim > seenClaim, sendKeys { sendBody(.roleClaim(millis: mainClaim), to: peer, copies: redundancy) } else { claimMainLocked() }
         case let .liveResult(id, code):
             guard link.peer == peer else { return peer }
             if var p = pendingLive[id] {
@@ -541,6 +552,7 @@ public final class Conductor: @unchecked Sendable {
         checkCue(now)
         checkLive(now)
         checkQLab(now)
+        checkHandover(now)
         // A key "held" longer than maxProtectedHold probably lost its key-up: end it on both
         // Macs through the engine, so it also leaves the held list sent to the peer.
         for note in engine.heldNotes {
@@ -643,13 +655,15 @@ public final class Conductor: @unchecked Sendable {
         sendBody(.hello(instanceID: instanceID, nonce: channel.myNonce, name: displayName), to: peer)
     }
 
-    /// Sets (or clears) the pairing code. Changing it ends the current link.
+    /// Sets (or clears) the pairing code. Changing it ends the current link; the same code again
+    /// (for example when TwinKeys Remote is turned on or off) leaves it alone.
     /// `nonce` is only for tests.
     public func setPairing(_ secret: PairingSecret?, nonce: [UInt8]? = nil) {
         lock.lock(); defer { lock.unlock() }
+        if nonce == nil, let secret, secret.key == channel?.secret.key { return }
         if link.peer != nil { perform(link.disconnect(now: clock())) }
         channel = secret.map { SecureChannel(secret: $0, myNonce: nonce ?? SecureChannel.randomNonce()) }
-        peerNonces.removeAll(); filters.removeAll(); mismatchAt.removeAll()
+        peerNonces.removeAll(); filters.removeAll(); mismatchAt.removeAll(); pendingHellos.removeAll()
         log(secret == nil ? "Pairing code cleared" : "Pairing code set (fingerprint \(secret!.fingerprint))")
     }
 
@@ -687,6 +701,46 @@ public final class Conductor: @unchecked Sendable {
     }
 
     // MARK: - Internals (call with lock held)
+
+    private func keepPending(_ h: PendingHello) {
+        pendingHellos.removeAll { $0.peer == h.peer && $0.session == h.session }
+        pendingHellos.append(h)
+        if pendingHellos.count > 8 { pendingHellos.removeFirst() }
+    }
+
+    /// The same while not linked to `peer`: a hello or helloAck from another session than the one last
+    /// seen is not believed yet (a replay would retire the real session, and nothing it says would be
+    /// accepted again). It is answered, and used once a sealed packet proves it (see `receive`).
+    /// nil: not such a packet; otherwise what `receive` returns.
+    private func receivedUnproven(_ packet: Packet, from peer: String, _ now: Double) -> String?? {
+        let nonce: [UInt8], name: String, isHello: Bool
+        switch packet.body {
+        case let .hello(_, n, s): (nonce, name, isHello) = (n, s, true)
+        case let .helloAck(_, n, s): (nonce, name, isHello) = (n, s, false)
+        default: return nil
+        }
+        guard let channel, let current = filters[peer]?.currentSession, current != packet.session else { return nil }
+        if filters[peer]?.isRetired(packet.session) == true { return .some(nil) }
+        // A repeated hello must not move the route.
+        if let h = pendingHellos.first(where: { $0.peer == peer && $0.session == packet.session }),
+           Int32(bitPattern: packet.seq &- h.seq) <= 0 { return .some(nil) }
+        guard isHello else {
+            keepPending(PendingHello(peer: peer, session: packet.session, seq: packet.seq, nonce: nonce, name: name))
+            // A live link keeps its route.
+            return .some(link.isConnected ? nil : peer)
+        }
+        guard link.wouldAccept(peer, now: now) else {
+            // Refused (disconnected by hand, or linked elsewhere): the Bye must open with its new nonce.
+            let known = peerNonces[peer]
+            peerNonces[peer] = nonce
+            perform(link.receivedHello(from: peer, now: now))
+            peerNonces[peer] = known
+            return .some(peer)
+        }
+        keepPending(PendingHello(peer: peer, session: packet.session, seq: packet.seq, nonce: nonce, name: name))
+        sendBody(.helloAck(instanceID: instanceID, nonce: channel.myNonce, name: displayName), to: peer)
+        return .some(peer)
+    }
 
     /// `peer`: the peer to notify (nil when there is no link).
     private func apply(_ trigger: SafetyTrigger, peer: String?) {
@@ -821,9 +875,10 @@ public final class Conductor: @unchecked Sendable {
         guard up != wasConnected else { return }
         wasConnected = up
         deskShare.linkChanged()
-        guard up else { pendingHello = nil; return }
+        guard up else { pendingHellos.removeAll(); return }
         resetCues()
-        peerAnswersCues = false; peerCueNames.removeAll(); peerEpoch = nil; pendingHello = nil
+        peerAnswersCues = false; peerCueNames.removeAll(); peerEpoch = nil; pendingHellos.removeAll()
+        peerKnowsRoles = false
         peerQLab = false; peerQLabState = nil; peerQLabCues = nil
         linkEpoch &+= 1
         if let p = link.peer {
@@ -831,6 +886,8 @@ public final class Conductor: @unchecked Sendable {
             sendBody(.features(flags: 3 | Self.qlabFeature, epoch: linkEpoch), to: p, copies: redundancy)
             sendCueNames(to: p)
             sendDesk(rows: true, to: p)
+            // At once: until the other Mac hears it, both may send cues.
+            if mainClaim > 0 { sendBody(.roleClaim(millis: mainClaim), to: p, copies: redundancy) }
         }
     }
 
@@ -857,7 +914,10 @@ public final class Conductor: @unchecked Sendable {
         sendBody(.liveResult(id: id, code: r.rawValue), to: peer, copies: redundancy)
     }
     private var ranLiveCommands: [PlayedCue] = []
-    private struct PendingLive { var cmd: LiveCommand; var sentAt: Double; var resends = 0; var delivery = "waiting" }
+    private struct PendingLive { var cmd: LiveCommand; var sentAt: Double; var resends = 0; var delivery = "waiting"
+        /// A newer command made this one out of date: a resend would undo the newer one.
+        var superseded = false
+    }
     private var pendingLive: [UInt32: PendingLive] = [:]
     private var liveCommandID: UInt32 = 0
 
@@ -870,6 +930,11 @@ public final class Conductor: @unchecked Sendable {
     /// launches are never sent late.
     private var unsentLatest: [String: LiveCommand] = [:]
     private var wasLinkedForLive = false
+    /// When `unsentLatest` is sent next. After the link comes up it waits for the other Mac's first
+    /// heartbeats: a claim to be the main in them means its values are the newer ones.
+    private var catchUpAt = 0.0
+    static let catchUpDelay = 2.0
+    static let catchUpInterval = 1.0
 
     // MARK: Switching to the backup (2.3)
 
@@ -894,9 +959,16 @@ public final class Conductor: @unchecked Sendable {
         claimMainLocked()
     }
 
-    /// "Return to main": this Mac only receives again and asks the other Mac to be the main.
-    /// Only while linked (otherwise the other Mac never hears it and both Macs would only
-    /// receive): returns false and changes nothing when not linked.
+    /// The other Mac runs a version that knows roles (2.2+): it answers a handover with its claim.
+    private var peerKnowsRoles = false
+    /// A handover the other Mac has not answered yet.
+    private var handover: (since: Double, resends: Int)?
+    /// Without an answer for this long this Mac stays the main.
+    public static let handoverTimeout = 1.0
+
+    /// "Return to main": asks the other Mac to be the main. This Mac keeps the role until the other
+    /// one has claimed it (otherwise a lost packet would leave two Macs that only receive).
+    /// Only while linked: returns false and changes nothing when not linked.
     @discardableResult
     public func handOverMain() -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -904,13 +976,28 @@ public final class Conductor: @unchecked Sendable {
             log("Return to Main refused: not linked to the other Mac")
             return false
         }
-        becomeReceiver()
         sendBody(.roleHandover, to: p, copies: redundancy)
+        // An older version never answers: hand over at once, as before.
+        if peerKnowsRoles { handover = (clock(), 0) } else { becomeReceiver() }
         return true
+    }
+
+    private func checkHandover(_ now: Double) {
+        guard let h = handover else { return }
+        guard link.isConnected, let p = link.peer, now - h.since < Self.handoverTimeout else {
+            handover = nil
+            log("Return to Main: the other Mac did not answer; this Mac stays the main Mac")
+            return
+        }
+        if now - h.since >= Self.cueResendInterval * Double(h.resends + 1) {
+            handover = (h.since, h.resends + 1)
+            sendBody(.roleHandover, to: p)
+        }
     }
 
     private func claimMainLocked() {
         mainClaim = max(UInt64(max(0, wallClock()) * 1000), mainClaim + 1, seenClaim + 1)
+        handover = nil
         sendKeys = true
         receiveNotes = false
         for m in peerGuard.releaseAll() { midi?.send(m.bytes) }
@@ -923,6 +1010,7 @@ public final class Conductor: @unchecked Sendable {
         if sendKeys { apply(.sendingTurnedOff, peer: link.isConnected ? link.peer : nil) }
         sendKeys = false
         receiveNotes = true
+        handover = nil
         mainClaim = 0
         log("The other Mac is the main Mac now: this Mac only receives")
         onRoleChange?(false)
@@ -946,6 +1034,14 @@ public final class Conductor: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard link.isConnected, let localSet else { return nil }
         return SetDiff.compare(mine: localSet, peer: peerSet)
+    }
+
+    /// The other Mac has told its set and it is the same as this Mac's. (`setDiff` is nil both then and
+    /// while nothing was compared yet.)
+    public var setsMatch: Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard link.isConnected, let localSet, let peerSet, peerSet.hash == localSet.hash else { return false }
+        return SetDiff.compare(mine: localSet, peer: peerSet) == nil
     }
 
     /// With each heartbeat: the summary, and the next few names (round and round, so a lost
@@ -1187,6 +1283,24 @@ public final class Conductor: @unchecked Sendable {
         }
     }
 
+    /// `old`, arriving after `new`, would leave the backup in another state than this Mac.
+    static func supersedes(_ new: LiveCommand, _ old: LiveCommand) -> Bool {
+        if let k = latestKey(new) { return k == latestKey(old) }
+        switch (new, old) {
+        case (.fireScene, .fireScene), (.fireScene, .fireClip), (.fireScene, .stopTrack), (.fireScene, .stopAll),
+             (.stopAll, .fireScene), (.stopAll, .fireClip),
+             (.stop, .fireScene), (.stop, .fireClip), (.stop, .play), (.stop, .continuePlaying),
+             (.play, .stop), (.continuePlaying, .stop), (.fireScene, .stop), (.fireClip, .stop),
+             (.selectScene, .selectScene):
+            return true
+        case let (.fireClip(a, _), .fireClip(b, _)), let (.fireClip(a, _), .stopTrack(b)),
+             let (.stopTrack(a), .fireClip(b, _)):
+            return a == b
+        default:
+            return false
+        }
+    }
+
     /// Main Mac: forwards a Live command to the backup (same resend rules as cues).
     /// Returns its id, or nil when not linked.
     @discardableResult
@@ -1207,6 +1321,7 @@ public final class Conductor: @unchecked Sendable {
         let id = liveCommandID
         // Only the newest value of a fader counts: drop older ones still waiting.
         if cmd.isContinuous { pendingLive = pendingLive.filter { !Self.sameControl($0.value.cmd, cmd) || $0.value.delivery != "waiting" } }
+        for k in pendingLive.keys where Self.supersedes(cmd, pendingLive[k]!.cmd) { pendingLive[k]!.superseded = true }
         pendingLive[id] = PendingLive(cmd: cmd, sentAt: clock())
         if pendingLive.count > 64, let oldest = pendingLive.keys.min() { pendingLive.removeValue(forKey: oldest) }
         sendBody(.liveCommand(id: id, cmd), to: p, copies: redundancy)
@@ -1246,17 +1361,23 @@ public final class Conductor: @unchecked Sendable {
         }
         if !wasLinkedForLive {
             wasLinkedForLive = true
+            catchUpAt = now + Self.catchUpDelay
+        }
+        if now >= catchUpAt, !unsentLatest.isEmpty {
+            catchUpAt = now + Self.catchUpInterval
             // Back in touch: bring the backup's faders, tempo, mute and solo up to date.
             let catchUp = unsentLatest.sorted { $0.key < $1.key }.map(\.value)
             unsentLatest.removeAll()
-            if !catchUp.isEmpty { log("Remote: sending \(catchUp.count) mixer/tempo change(s) made while the backup was not linked") }
+            log("Remote: sending \(catchUp.count) mixer/tempo change(s) the backup did not get")
             for c in catchUp { _ = sendLive(c, to: p) }
         }
         for (id, var c) in pendingLive where c.delivery == "waiting" {
             let age = now - c.sentAt
             if age >= Self.cueAnswerTimeout {
                 c.delivery = peerAnswersCues ? "missing" : "unconfirmed"
-            } else if peerAnswersCues, age >= Self.cueResendInterval * Double(c.resends + 1), c.resends < 2, !c.cmd.isContinuous {
+                // A value (not a launch) is still right later: it goes out with the next catch-up.
+                if peerAnswersCues, !c.superseded, let k = Self.latestKey(c.cmd), unsentLatest[k] == nil { unsentLatest[k] = c.cmd }
+            } else if peerAnswersCues, !c.superseded, age >= Self.cueResendInterval * Double(c.resends + 1), c.resends < 2 {
                 c.resends += 1
                 sendBody(.liveCommand(id: id, c.cmd), to: p)
             }

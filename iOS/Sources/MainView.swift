@@ -2,168 +2,97 @@ import SwiftUI
 import TwinKeysCore
 
 enum Pane: String, CaseIterable, Identifiable {
-    case session, mixer, list, cues, go, settings
+    case go, session, mixer, list, cues, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .list: return L.s("List", "一覧")
         case .session: return L.s("Session", "セッション")
         case .mixer: return L.s("Mixer", "ミキサー")
-        case .cues: return L.s("Cues", "キュー")
+        case .cues: return L.s("Keys", "キー")
         case .go: return "GO"
         case .settings: return L.s("Settings", "設定")
         }
     }
-    var symbol: String {
-        switch self {
-        case .session: return "square.grid.3x3.fill"
-        case .list: return "list.bullet.rectangle"
-        case .mixer: return "slider.vertical.3"
-        case .cues: return "bolt.fill"
-        case .go: return "play.circle"
-        case .settings: return "gearshape"
-        }
-    }
 }
 
-/// Main screen. The layout follows the space available (see `LayoutClass`).
+/// Main screen (docs/design-review-2026-12.md). The layout follows the space available (see `LayoutClass`):
+/// an iPhone shows one pane at a time; an iPad shows the script, GO, the keys and the mixer together.
 struct MainView: View {
     @EnvironmentObject var model: RemoteModel
-    /// `-pane mixer` etc. picks the first pane (screenshots on CI).
-    @State private var pane: Pane = {
-        let a = ProcessInfo.processInfo.arguments
-        if let i = a.firstIndex(of: "-pane"), i + 1 < a.count, let p = Pane(rawValue: a[i + 1]) { return p }
-        return .session
-    }()
+    /// Kept in the model: the pane must stay where it was after the link drops and comes back
+    /// (Session has launch buttons where GO has none).
+    private var pane: Pane {
+        get { model.pane }
+        nonmutating set { model.pane = newValue }
+    }
     /// The Apple Watch mark in the top bar asks Settings to scroll to "Connection".
     @State private var showConnection = false
 
-    /// The panes for what the Mac drives (docs/design-qlab.md 4.2): QLab only hides Session and
-    /// Mixer behind the cue list; both adds the list; Ableton Live is as before.
-    private var panes: [Pane] {
-        if model.qlabOnly { return [.list, .cues, .go, .settings] }
-        if model.qlabOn { return [.session, .mixer, .list, .cues, .go, .settings] }
-        return [.session, .mixer, .cues, .go, .settings]
+    private struct Tab: Identifiable {
+        var pane: Pane
+        var title: String
+        var id: Pane { pane }
     }
 
-    /// The pane shown: a pane the mode hides gives way to the cue list (or Session back in Live mode).
-    private var shown: Pane {
-        if panes.contains(pane) { return pane }
-        return model.qlabOnly ? .list : .session
+    /// The panes for what the Mac drives (docs/design-qlab.md 4.2): QLab only hides Session and Mixer behind
+    /// the cue list; both adds the list. On an iPad the panes of the show are one tab, "Show".
+    private func tabs(_ lc: LayoutClass) -> [Tab] {
+        func t(_ p: Pane) -> Tab { Tab(pane: p, title: p.title) }
+        switch lc {
+        case .narrowPortrait, .narrowLandscape:
+            if model.qlabOnly { return [t(.go), t(.list), t(.cues), t(.settings)] }
+            if model.qlabOn { return [t(.go), t(.session), t(.mixer), t(.list), t(.cues), t(.settings)] }
+            return [t(.go), t(.session), t(.mixer), t(.cues), t(.settings)]
+        case .medium, .wide:
+            var all = [Tab(pane: .go, title: L.s("Show", "本番"))]
+            if !model.qlabOnly { all.append(t(.mixer)) }
+            if model.qlabOn && !model.qlabOnly { all.append(t(.list)) }
+            if lc == .medium { all.append(t(.cues)) }
+            return all + [t(.settings)]
+        }
     }
 
     var body: some View {
         GeometryReader { geo in
             let lc = LayoutClass.of(geo.size)
-            let pane = shown
+            let tabs = tabs(lc)
+            // A pane this layout or mode does not have gives way to the first one.
+            let shown = tabs.contains { $0.pane == pane } ? pane : .go
             VStack(spacing: 0) {
-                TopBar(compact: lc == .narrowPortrait, openConnection: openConnection)
-                if !model.isConnected && model.wasConnected { MainLostBanner() }
+                TopBar(layout: lc, openConnection: openConnection)
+                if model.wasConnected, !model.isConnected || model.lostAt != nil { MainLostBanner(low: lc == .narrowLandscape) }
                 if model.switchedToBackup && model.isConnected { SwitchedBanner() }
                 if model.isConnected, let d = model.status?.setDiff { SetDiffBanner(diff: d) }
                 if let r = model.lastResult { ResultBanner(error: r) }
-                switch lc {
-                case .narrowPortrait:
-                    content(pane, lc).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    allTabs
-                case .narrowLandscape:
+                if lc == .narrowLandscape {
                     HStack(spacing: 0) {
-                        content(pane, lc).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        rail
+                        content(shown, lc).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        rail(tabs, shown)
                     }
-                case .medium where model.qlabOnly:
-                    if pane == .go {
-                        QLabGoView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if pane == .list || pane == .cues {
-                        HStack(alignment: .top, spacing: 12) {
-                            QLabCueListView(showSide: false).frame(maxWidth: .infinity)
-                            CuesView().frame(width: min(300, geo.size.width * 0.4))
-                        }
-                        .padding(.horizontal, 12)
-                    } else {
-                        content(pane, lc).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    tabBar(panes: [.list, .go, .settings])
-                case .wide where model.qlabOnly:
-                    if pane == .settings {
-                        SettingsPane(showConnection: $showConnection).frame(maxWidth: 640)
-                    } else if pane == .go {
-                        QLabGoView().frame(maxWidth: 1000, maxHeight: .infinity)
-                    } else {
-                        // GO and the list side by side (design 4.2).
-                        HStack(alignment: .top, spacing: 12) {
-                            QLabCueListView(showSide: false).frame(maxWidth: .infinity)
-                            VStack(spacing: 12) {
-                                QLabGoView().frame(height: geo.size.height * 0.62)
-                                CuesView(compact: true)
-                            }
-                            .frame(width: min(420, geo.size.width * 0.36))
-                        }
-                        .padding(.horizontal, 12)
-                    }
-                    tabBar(panes: [.list, .go, .settings])
-                case .medium:
-                    if pane == .go {
-                        goView.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if pane == .list {
-                        QLabCueListView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if pane == .session || pane == .cues {
-                        HStack(alignment: .top, spacing: 12) {
-                            SessionView(showSceneColumn: false).frame(maxWidth: .infinity)
-                            CuesView().frame(width: min(300, geo.size.width * 0.4))
-                        }
-                        .padding(.horizontal, 12)
-                    } else {
-                        content(pane, lc).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    tabBar(panes: model.qlabOn ? [.session, .mixer, .list, .go, .settings] : [.session, .mixer, .go, .settings])
-                case .wide:
-                    if pane == .settings {
-                        SettingsPane(showConnection: $showConnection).frame(maxWidth: 640)
-                    } else if pane == .go {
-                        goView.frame(maxWidth: 1000, maxHeight: .infinity)
-                    } else if pane == .list {
-                        QLabCueListView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        HStack(alignment: .top, spacing: 12) {
-                            SessionView(showSceneColumn: true).frame(maxWidth: .infinity)
-                            VStack(spacing: 12) {
-                                MixerView(compact: true).frame(height: geo.size.height * 0.5)
-                                CuesView(compact: true)
-                            }
-                            .frame(width: min(380, geo.size.width * 0.32))
-                        }
-                        .padding(.horizontal, 12)
-                    }
-                    tabBar(panes: model.qlabOn ? [.session, .list, .go, .settings] : [.session, .go, .settings])
+                } else {
+                    content(shown, lc).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    tabBar(tabs, shown)
                 }
             }
         }
-        .background(Color.tkBG.ignoresSafeArea())
-        // The QLab sample opens on GO (docs/design-qlab-demo.md 3); switching samples in Settings shows
-        // the other sample's first screen. `-pane` (screenshots) keeps the pane it asks for.
-        .onAppear {
-            if model.trialMode && model.qlabOnly && !ProcessInfo.processInfo.arguments.contains("-pane") { pane = .go }
-        }
-        .onChange(of: model.trialTarget) { _, t in
-            if model.trialMode { pane = t == .qlab ? .go : .session }
+        .background(TK.ground.ignoresSafeArea())
+        // Switching samples in Settings shows the other sample's first screen.
+        .onChange(of: model.trialTarget) { _, _ in
+            if model.trialMode { pane = .go }
         }
     }
 
     @ViewBuilder private func content(_ p: Pane, _ lc: LayoutClass) -> some View {
         switch p {
-        case .session: SessionView(showSceneColumn: lc == .narrowLandscape)
+        case .go:
+            if lc == .wide || lc == .medium { ShowBoard() } else { GoView() }
+        case .session: SessionView(style: lc == .narrowPortrait ? .list : .grid)
         case .mixer: MixerView(sideModes: lc == .narrowLandscape)
         case .list: QLabCueListView()
         case .cues: CuesView()
-        case .go: goView
-        case .settings: SettingsPane(showConnection: $showConnection)
+        case .settings: SettingsPane(showConnection: $showConnection).frame(maxWidth: 700)
         }
-    }
-
-    /// GO for what the Mac drives: QLab (also for "both", where GO is QLab's) or Live's scenes.
-    @ViewBuilder private var goView: some View {
-        if model.qlabOn { QLabGoView() } else { GoView() }
     }
 
     /// Settings, at "Connection".
@@ -172,158 +101,193 @@ struct MainView: View {
         showConnection = true
     }
 
-    private var allTabs: some View { tabBar(panes: panes) }
-
-    private func tabBar(panes: [Pane]) -> some View {
-        HStack {
-            ForEach(panes) { p in
-                Button { pane = p } label: {
-                    VStack(spacing: 3) {
-                        LED(on: shown == p, size: 5)
-                        Image(systemName: p.symbol).font(.system(size: 18))
-                        Text(p.title).font(.caption2.weight(shown == p ? .bold : .regular))
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(shown == p ? TK.accent : TK.dim)
+    /// Words only, with a line over the one shown.
+    private func tabBar(_ tabs: [Tab], _ shown: Pane) -> some View {
+        HStack(spacing: 0) {
+            ForEach(tabs) { t in
+                Button { pane = t.pane } label: {
+                    Text(t.title).font(.subheadline.weight(shown == t.pane ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(shown == t.pane ? TK.text : TK.sub)
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: 150, minHeight: 50)
+                        .overlay(alignment: .top) { if shown == t.pane { Capsule().fill(TK.text).frame(width: 30, height: 3) } }
+                        .contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(shown == p ? .isSelected : [])
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(shown == t.pane ? .isSelected : [])
             }
         }
-        .padding(.top, 4)
-        .background(TK.top.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { TK.stroke.frame(height: TK.line) }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) { TK.line.frame(height: TK.hairline).allowsHitTesting(false) }
     }
 
-    /// Landscape iPhone: the pane switcher on the right edge, where the right thumb is.
-    /// Five buttons share the height (a warning bar under the top bar takes some of it).
-    private var rail: some View {
-        VStack(spacing: 4) {
-            ForEach(panes) { p in
-                Button { pane = p } label: {
-                    VStack(spacing: 3) {
-                        LED(on: shown == p, size: 5)
-                        Image(systemName: p.symbol).font(.system(size: 16))
-                        Text(p.title).font(.system(size: 10, weight: shown == p ? .bold : .regular, design: .monospaced))
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .frame(width: 60).frame(minHeight: 40, maxHeight: 56)
-                    .foregroundStyle(shown == p ? TK.accent : TK.dim)
+    /// Sideways iPhone: the pane switcher on the right edge, where the right thumb is. The buttons share the
+    /// height (a warning under the top bar takes some of it).
+    private func rail(_ tabs: [Tab], _ shown: Pane) -> some View {
+        VStack(spacing: 0) {
+            ForEach(tabs) { t in
+                Button { pane = t.pane } label: {
+                    Text(t.title).font(.footnote.weight(shown == t.pane ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(shown == t.pane ? TK.text : TK.sub)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 64)
+                        .overlay(alignment: .leading) { if shown == t.pane { Capsule().fill(TK.text).frame(width: 3, height: 26) } }
+                        .contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(shown == p ? .isSelected : [])
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(shown == t.pane ? .isSelected : [])
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 6)
-        .frame(width: 68)
-        .background(TK.top.ignoresSafeArea(edges: .trailing))
-        .overlay(alignment: .leading) { TK.stroke.frame(width: TK.line) }
+        .frame(width: 84)
+        .overlay(alignment: .leading) { TK.line.frame(width: TK.hairline).allowsHitTesting(false) }
     }
 }
 
-/// Always on top: link status, play / stop, tempo, position, All Notes Off and the show lock.
-struct TopBar: View {
+/// The iPad's show screen. Sideways (the main way to use it): the scenes and their clips, or QLab's cue
+/// list, with the cue keys under them, and GO with the mixer at the right. Upright: GO and the mixer below.
+struct ShowBoard: View {
     @EnvironmentObject var model: RemoteModel
-    var compact: Bool
-    /// Opens Settings at "Connection" (the Apple Watch mark).
-    var openConnection: () -> Void = {}
-    @State private var unlockProgress = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                statusText
-                Spacer(minLength: 4)
-                if !compact { if model.qlabOnly { QLabTopBarItems(compact: false) } else { transport } }
-                Spacer(minLength: 4)
-                if model.qlabOn {
-                    QLabPanicButton()
-                } else {
-                    Button(action: model.allNotesOff) {
-                        Text(L.s("All Notes Off", "全ノートオフ")).font(.subheadline.bold()).foregroundStyle(TK.red)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
-                            .background(NotesOffBackground(radius: 8))
+        GeometryReader { geo in
+            if geo.size.width > geo.size.height {
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        script
+                        if !(model.status?.cueKeys ?? []).isEmpty {
+                            TK.line.frame(height: TK.hairline)
+                            keys(columns: geo.size.width >= 1000 ? 8 : 4)
+                        }
                     }
-                    .accessibilityHint(L.s("Stops every note on both Macs", "2台の Mac の音をすべて止めます"))
+                    TK.line.frame(width: TK.hairline)
+                    VStack(spacing: 12) {
+                        ShowGoKey().frame(height: geo.size.height * (model.qlabOnly || geo.size.height < 600 ? 0.5 : 0.32))
+                        GoStepRow(withStop: model.qlabOn, height: 54)
+                        LinkLine().frame(maxWidth: .infinity, alignment: .leading)
+                        if model.qlabOnly {
+                            QLabSideNotes()
+                            Spacer(minLength: 0)
+                        } else {
+                            MixerView(compact: true)
+                        }
+                    }
+                    .padding(14)
+                    .frame(width: min(480, geo.size.width * 0.35))
                 }
-                lockButton
+            } else {
+                VStack(spacing: 12) {
+                    script.frame(height: geo.size.height * 0.56)
+                    TK.line.frame(height: TK.hairline)
+                    HStack(alignment: .top, spacing: 14) {
+                        VStack(spacing: 12) {
+                            ShowGoKey()
+                            GoStepRow(withStop: model.qlabOn, height: 54)
+                            LinkLine().frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if model.qlabOnly {
+                            QLabSideNotes().frame(width: geo.size.width * 0.38)
+                        } else {
+                            MixerView(compact: true)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    LastCueLine().padding(.horizontal, 20).padding(.bottom, 10)
+                }
             }
-            if compact { HStack { if model.qlabOnly { QLabTopBarItems(compact: false) } else { transport }; Spacer() } }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(TK.top.ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { TK.stroke.frame(height: TK.line) }
     }
 
-    private var statusText: some View {
-        let st = model.status
-        let backupOK = st?.backupLinked ?? false
-        // 2.1: the backup's own Live must answer too, or a cue reaches only one Live.
-        let backupLive = backupOK && st?.backupLiveConnected == true
-        let q = model.qlabOn ? model.qlabStatus : nil
-        // QLab mode: both QLabs can GO (this Mac's and the backup's).
-        let qlabOK = q.map { $0.state.canControl && ($0.backup?.state.canControl ?? false) } ?? true
-        let liveOK = model.qlabOnly ? true : (st?.mainLiveConnected == true && backupLive)
-        let allOK = liveOK && qlabOK && (!model.qlabOnly || backupOK)
-        let connected = model.isConnected
-        let line: String = {
-            guard connected else { return L.s("Main Mac: no answer", "メイン切断中") }
-            guard backupOK else { return L.s("Backup not linked", "バックアップ未接続") }
-            if let q {
-                let mine = q.state.canControl ? "QLab ✓" : L.s("QLab ✗ not connected", "QLab ✗ 未接続")
-                let theirs = q.backup?.state.canControl == true ? "QLab ✓" : L.s("QLab ✗", "QLab ✗")
-                return L.s("Main ", "メイン ") + mine + " · " + L.s("Backup ", "バックアップ ") + theirs
-                    + (st?.latencyMs.map { " · \(Int($0.rounded())) ms" } ?? "")
+    @ViewBuilder private var script: some View {
+        if model.qlabOnly { QLabCueListView() } else { SessionView(style: .bigGrid) }
+    }
+
+    /// One row of keys; more keys scroll.
+    private func keys(columns: Int) -> some View {
+        let n = model.status?.cueKeys.count ?? 0
+        return ScrollView {
+            CueKeyGrid(columns: min(columns, max(1, n)), small: true).padding(12)
+        }
+        .frame(height: n > columns ? 144 : 80)
+    }
+}
+
+// MARK: - Top bar
+
+/// Always on top: do both Macs answer, play / stop, the show lock and All Notes Off (PANIC with QLab).
+struct TopBar: View {
+    @EnvironmentObject var model: RemoteModel
+    var layout: LayoutClass
+    /// Opens Settings at "Connection" (the Apple Watch mark).
+    var openConnection: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 10) {
+            states
+            if layout != .narrowPortrait {
+                // What does not fit is left out, tempo first; play and stop stay.
+                ViewThatFits(in: .horizontal) {
+                    middle(stopAll: true, detail: true)
+                    middle(stopAll: false, detail: true)
+                    middle(stopAll: false, detail: false)
+                }
+                .padding(.leading, 8)
             }
-            let live = backupLive ? L.s("Live ✓", "Live ✓") : L.s("Live ✗ no answer", "Live ✗ 応答なし")
-            return L.s("Backup ✓", "バックアップ ✓") + " · " + live + (backupLive ? (st?.latencyMs.map { " · \(Int($0.rounded())) ms" } ?? "") : "")
-        }()
-        // A1: three lamps (decoration: VoiceOver reads the name and the line below, as before).
-        let mainLamp = !connected ? TK.red : allOK ? TK.accent : TK.yellow
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 12) {
-                // All three when they fit; otherwise the MAIN lamp only (the line below says the rest).
-                if compact {
-                    lamp("MAIN", mainLamp, on: true)
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            lamp("MAIN", mainLamp, on: true)
-                            lamp("BACKUP", backupOK ? TK.accent : TK.yellow, on: connected)
-                            if !model.qlabOnly { lamp("LIVE", liveOK ? TK.accent : TK.yellow, on: connected) }
-                            if model.qlabOn { lamp("QLAB", qlabOK ? TK.accent : TK.yellow, on: connected) }
-                        }
-                        lamp("MAIN", mainLamp, on: true)
-                    }
+            Spacer(minLength: 0)
+            lockButton
+            if model.qlabOn { QLabPanicButton() } else { notesOff }
+        }
+        .padding(.horizontal, layout == .narrowPortrait ? 14 : 20).padding(.vertical, 7)
+        .overlay(alignment: .bottom) { TK.line.frame(height: TK.hairline) }
+    }
+
+    @ViewBuilder private func middle(stopAll: Bool, detail: Bool) -> some View {
+        if model.qlabOnly {
+            if detail { QLabWorkspaceText() } else { Color.clear.frame(width: 0, height: 0) }
+        } else {
+            HStack(spacing: 8) {
+                PlayKey()
+                HoldKey(title: L.s("Stop", "停止"), minHeight: 44) { model.run(.stop) }.fixedSize(horizontal: true, vertical: false)
+                if stopAll && (layout == .wide || layout == .medium) {
+                    HoldKey(title: L.s("Stop all clips", "全クリップ停止"), minHeight: 44) { model.run(.stopAll) }.fixedSize(horizontal: true, vertical: false)
+                }
+                if detail { TempoText(alignment: .leading).padding(.leading, 6) }
+            }
+        }
+    }
+
+    private var states: some View {
+        let both = BothMacs(model)
+        let answers = model.isConnected && model.lostAt == nil
+        // While the main is silent, the backup is only known to be on the network.
+        let backupSpoken = answers ? nil : both.backup ? L.s("found on the network", "見つかっています") : L.s("not found", "見つかりません")
+        let main = MacState(name: L.s("Main", "メイン"), ok: both.main)
+        let backup = MacState(name: L.s("Backup", "バックアップ"), ok: both.backup, spoken: backupSpoken)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { main; backup }
+                    VStack(alignment: .leading, spacing: 2) { main; backup }
+                    VStack(alignment: .leading, spacing: 2) { main; backup }.minimumScaleFactor(0.6)
                 }
                 watchMark
             }
-            HStack(spacing: 6) {
-                Text((st?.mainName ?? "TwinKeys") + (model.trialMode ? L.s(" · Sample", " · サンプル") : ""))
-                    .font(TK.mono(.caption)).foregroundStyle(TK.read).lineLimit(1)
-                Text(line).font(.caption).foregroundStyle(!connected ? TK.red : allOK ? TK.dim : TK.yellow).lineLimit(1)
-            }
+            if model.trialMode { Text(L.s("Sample", "サンプル")).font(.caption).foregroundStyle(TK.sub) }
         }
+        .layoutPriority(1)
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: L.s("Connection settings", "接続の設定")) { openConnection() }
     }
 
-    private func lamp(_ name: String, _ color: Color, on: Bool) -> some View {
-        HStack(spacing: 5) {
-            LED(color: color, on: on, size: 7)
-            Text(name).font(TK.mono(.caption)).tracking(1.5).foregroundStyle(on ? TK.read : TK.dim).lineLimit(1)
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// Connection display: the Apple Watch next to the Mac's name (green: reachable, yellow: not
-    /// reachable). Not shown without a watch with TwinKeys. Tap: Settings > Connection.
+    /// The Apple Watch, when one with TwinKeys exists. On an upright iPhone only while it is out of reach
+    /// (there is little room). Tap: Settings > Connection.
     @ViewBuilder private var watchMark: some View {
         let level = model.watch?.level ?? .absent
-        if level != .absent {
-            Image(systemName: "applewatch")
+        if level != .absent, level != .reachable || layout != .narrowPortrait {
+            Image(systemName: level == .reachable ? "applewatch" : "applewatch.slash")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(level == .reachable ? TK.accent : TK.yellow)
-                .frame(width: 26, height: 22)
+                .foregroundStyle(level == .reachable ? TK.sub : TK.warn)
+                .frame(width: 28, height: 44)
                 .contentShape(Rectangle())
                 .onTapGesture { openConnection() }
                 .accessibilityLabel(level == .reachable ? L.s("Apple Watch connected", "Apple Watch つながっています")
@@ -331,46 +295,20 @@ struct TopBar: View {
         }
     }
 
-    private var transport: some View {
-        HStack(spacing: 8) {
-            Button { model.run(.play) } label: {
-                let on = model.live.song.playing
-                Image(systemName: "play.fill").font(.title3).foregroundStyle(on ? TK.accent : TK.read)
-                    .shadow(color: on ? TK.accent.opacity(0.6) : .clear, radius: 4)
-                    .frame(width: 54, height: 40)
-                    .tkPanel(radius: 8, fill: on ? TK.keyTop : TK.panel, stroke: on ? TK.accent : TK.stroke)
-            }
-            .accessibilityLabel(L.s("Play", "再生"))
-            // Stop needs a long press (a touch by accident does not stop the show).
-            Image(systemName: "stop.fill").font(.title3).foregroundStyle(TK.read)
-                .frame(width: 54, height: 40)
-                .tkPanel(radius: 8)
-                .onLongPressGesture(minimumDuration: 0.5) { model.run(.stop) }
-                .accessibilityLabel(L.s("Stop (long press)", "停止（長押し）"))
-                .accessibilityAddTraits(.isButton)
-                // No one-tap accessibility action: with VoiceOver, double-tap and hold (same safety as the touch).
-                .accessibilityHint(L.s("Double-tap and hold to stop", "ダブルタップして長押しで停止"))
-            DisplayWindow(title: "TEMPO") {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(String(format: "%.2f", model.live.song.tempo)).font(TK.mono(.headline)).monospacedDigit().foregroundStyle(TK.read)
-                    Text("BPM").font(.caption2).foregroundStyle(TK.dim)
-                }
-                .lineLimit(1)
-                .fixedSize()  // never truncate the readout: the window grows to fit it
-            }
-            DisplayWindow(title: "POSITION") {
-                Text(model.live.song.beat).font(TK.mono(.headline)).monospacedDigit().foregroundStyle(TK.read).lineLimit(1)
-                    .fixedSize()
-            }
+    private var notesOff: some View {
+        Button(action: model.allNotesOff) {
+            Text(L.s("All Notes Off", "全ノートオフ")).font(.subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
         }
+        .buttonStyle(TKButtonStyle(kind: .stop))
+        .accessibilityHint(L.s("Stops every note on both Macs", "2台の Mac の音をすべて止めます"))
     }
 
     private var lockButton: some View {
         Image(systemName: model.locked ? "lock.fill" : "lock.open")
-            .font(.title3)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(model.locked ? TK.ground : TK.sub)
             .frame(width: 44, height: 44)
-            .tkPanel(radius: 8, fill: model.locked ? TK.keyTop : TK.panel, stroke: model.locked ? TK.accent : TK.stroke)
-            .foregroundStyle(model.locked ? TK.accent : TK.dim)
+            .tkPanel(fill: model.locked ? TK.text : TK.face, stroke: model.locked ? TK.text : TK.line)
             // Locking is a tap; unlocking needs a 1 s press.
             .onTapGesture { if !model.locked { model.locked = true } }
             .onLongPressGesture(minimumDuration: 1) { model.locked = false }
@@ -381,15 +319,18 @@ struct TopBar: View {
     }
 }
 
+// MARK: - Bands under the top bar
+
 /// Why the last command did not run (shown for 5 s under the top bar).
 struct ResultBanner: View {
     let error: String
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.footnote.weight(.semibold)).foregroundStyle(TK.yellow)
-            .frame(maxWidth: .infinity, minHeight: 30).padding(.horizontal, 12)
-            .background(TK.yellowGround)
-            .overlay(alignment: .bottom) { TK.yellow.opacity(0.6).frame(height: TK.line) }
+        Text(text)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(TK.warn)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 20).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TK.warnGround)
             .accessibilityAddTraits(.updatesFrequently)
     }
     private var text: String {
@@ -397,6 +338,8 @@ struct ResultBanner: View {
         case "structure_changed": return L.s("Live's tracks or scenes changed, so it was not sent. Tap again.",
                                              "Live のトラックやシーンが変わったので、送りませんでした。もう一度押してください。")
         case "locked": return L.s("Show lock is on.", "本番ロック中です。")
+        case "not_sent": return L.s("Not sent: the Mac is not answering.", "送っていません。Mac が応答していません。")
+        case "not_confirmed": return L.s("Sent, but the Mac is not answering. Check the sound.", "送りましたが、Mac が応答していません。音を確かめてください。")
         // QLab mode (docs/design-qlab.md 10).
         case "qlab_next_changed": return L.s("QLab's next cue changed, so GO was not sent. Check it and press again.",
                                              "QLab の次のキューが変わりました。確かめてから、もう一度押してください。")
@@ -434,21 +377,32 @@ struct ResultBanner: View {
 struct SetDiffBanner: View {
     let diff: SetDiff
     @State private var showing = false
+
+    /// Only what differs ("tracks 6 and 5, 2 names").
+    private var what: String {
+        var parts: [String] = []
+        if diff.mainTracks != diff.backupTracks { parts.append(L.s("tracks \(diff.mainTracks) and \(diff.backupTracks)", "トラック \(diff.mainTracks) と \(diff.backupTracks)")) }
+        if diff.mainScenes != diff.backupScenes { parts.append(L.s("scenes \(diff.mainScenes) and \(diff.backupScenes)", "シーン \(diff.mainScenes) と \(diff.backupScenes)")) }
+        if diff.differences > 0 { parts.append(L.s("\(diff.differences) name(s)", "名前の違い \(diff.differences) か所")) }
+        return parts.joined(separator: L.s(", ", "、"))
+    }
+
     var body: some View {
         Button { showing = true } label: {
-            HStack {
-                Label(L.s("Backup's set differs: tracks \(diff.mainTracks) / \(diff.backupTracks) · scenes \(diff.mainScenes) / \(diff.backupScenes) · \(diff.differences) name(s)",
-                          "バックアップのセットが違います：トラック \(diff.mainTracks) / \(diff.backupTracks) ・ シーン \(diff.mainScenes) / \(diff.backupScenes) ・ 名前の違い \(diff.differences) か所"),
-                      systemImage: "exclamationmark.triangle.fill")
-                    .lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L.s("The backup's set is different", "バックアップのセットが違います")).font(.subheadline.weight(.semibold)).foregroundStyle(TK.warn)
+                    if !what.isEmpty { Text(what).font(.footnote).foregroundStyle(TK.text) }
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
-                Text(L.s("Details ›", "詳しく ›"))
+                Text(L.s("Details", "詳しく")).font(.subheadline.weight(.semibold)).foregroundStyle(TK.text)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(TK.sub).accessibilityHidden(true)
             }
-            .font(.footnote.weight(.bold))
-            .foregroundStyle(TK.yellow)
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 34)
-            .background(TK.yellowGround)
-            .overlay(alignment: .bottom) { TK.yellow.opacity(0.6).frame(height: TK.line) }
+            .padding(.horizontal, 20).padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(TK.warnGround)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showing) { SetDiffSheet(diff: diff) }
@@ -477,7 +431,7 @@ struct SetDiffSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(TK.bg)
+            .background(TK.ground)
             .navigationTitle(L.s("Main and backup sets", "メインとバックアップの Live のセット"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.s("Done", "閉じる")) { dismiss() } } }
@@ -494,48 +448,53 @@ struct SetDiffSheet: View {
         HStack {
             Text(item).frame(maxWidth: .infinity, alignment: .leading)
             Text(main).bold().frame(maxWidth: .infinity, alignment: .leading)
-            Text(backup).bold().foregroundStyle(main == backup ? TK.read : TK.yellow).frame(maxWidth: .infinity, alignment: .leading)
+            Text(backup).bold().foregroundStyle(main == backup ? TK.text : TK.warn).frame(maxWidth: .infinity, alignment: .leading)
         }
         .lineLimit(2).font(.subheadline)
-        .listRowBackground(TK.panel)
+        .listRowBackground(TK.face)
     }
 }
 
-/// 2.3: the main Mac stopped answering. After 3 s, offer switching to the backup Mac.
+/// 2.3: the main Mac stopped answering. After 3 s: one sentence and one button.
 struct MainLostBanner: View {
     @EnvironmentObject var model: RemoteModel
+    /// Little height (a sideways iPhone): the button stands beside the text.
+    var low = false
     @State private var confirming = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let secs = model.lostAt.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
             if secs >= 3 {
-                HStack(spacing: 10) {
-                    LED(color: TK.red, size: 7)
-                    Text(L.s("The main Mac is not answering (\(secs) s)", "メインの Mac が応答しません（\(secs) 秒）"))
-                        .font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer(minLength: 8)
+                let row = low ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                row {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L.s("The main Mac is not answering", "メインの Mac が応答しません"))
+                            .font(.title3.weight(.bold)).foregroundStyle(TK.warn).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(L.s("For \(secs) s. ", "\(secs) 秒前から。") + next)
+                            .font(.subheadline).foregroundStyle(TK.text).lineLimit(2).minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if model.backupMac != nil, model.canSwitchToBackup {
                         Button { confirming = true } label: {
-                            Text(L.s("Switch to the backup", "バックアップに切り替える")).font(.subheadline.bold())
-                                .foregroundStyle(.white).padding(.horizontal, 14).frame(minHeight: 34)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(TK.redFill))
+                            Text(L.s("Switch to the backup", "バックアップに切り替える")).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                                .frame(maxWidth: low ? 230 : .infinity)
                         }
-                        .buttonStyle(.plain)
-                    } else if model.backupMac != nil {
-                        // TwinKeys 2.1 on the Macs: switching is done on the backup Mac itself.
-                        Text(L.s("Switch on the backup Mac", "バックアップの Mac で切り替えてください")).font(.caption.bold())
-                    } else {
-                        Text(L.s("Backup Mac not found", "バックアップの Mac が見つかりません")).font(.caption.bold())
+                        .buttonStyle(TKButtonStyle(kind: .warn, radius: 14, minHeight: low ? 48 : 64))
                     }
                 }
-                .foregroundStyle(TK.redSoft)
-                .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 42)
-                .background(TK.redGround)
-                .overlay(alignment: .bottom) { TK.red.frame(height: TK.line) }
+                .padding(.horizontal, 20).padding(.vertical, low ? 8 : 16)
+                .background(TK.warnGround)
             }
         }
-        .sheet(isPresented: $confirming) { SwitchConfirmSheet().presentationDetents([.medium]) }
+        .sheet(isPresented: $confirming) { SwitchConfirmSheet().presentationDetents([.medium, .large]) }
+    }
+
+    private var next: String {
+        guard model.backupMac != nil else { return L.s("The backup Mac is not found either.", "バックアップの Mac も見つかりません。") }
+        // TwinKeys 2.1 on the Macs: switching is done on the backup Mac itself.
+        return model.canSwitchToBackup ? L.s("The backup Mac is there.", "バックアップの Mac は見つかっています。")
+            : L.s("Switch on the backup Mac itself.", "バックアップの Mac の画面で切り替えてください。")
     }
 }
 
@@ -543,35 +502,42 @@ struct MainLostBanner: View {
 struct SwitchConfirmSheet: View {
     @EnvironmentObject var model: RemoteModel
     @Environment(\.dismiss) private var dismiss
+    @State private var holding = false
+
     var body: some View {
         let name = model.backupMacName ?? L.s("the backup Mac", "バックアップの Mac")
-        VStack(spacing: 14) {
-            Text(L.s("Switch to the backup?", "バックアップに切り替えますか？")).font(.title3.bold())
-            Text(L.s("\(name) becomes the main.", "\(name) がメインになります。")).foregroundStyle(TK.dim)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L.s("· The iPhone connects to \(name)", "・iPhone は \(name) につなぎ直します"))
-                Text(L.s("· \(name)'s keyboard fires the cues", "・\(name) のキーボードでキューを出せるようになります"))
-            }
-            .font(.footnote).foregroundStyle(TK.dim)
-            HStack(spacing: 12) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L.s("Switch to the backup?", "バックアップに切り替えますか？")).font(.title3.weight(.bold)).foregroundStyle(TK.text)
+                Text(L.s("\(name) becomes the main.", "\(name) がメインになります。")).foregroundStyle(TK.text)
+                Text(L.s("This iPhone or iPad connects to it, and its keyboard fires the cues.",
+                         "この iPhone・iPad もこの Mac につなぎ直し、その Mac のキーボードでキューを出せるようになります。"))
+                    .font(.subheadline).foregroundStyle(TK.sub)
+                Text(L.s("Hold 1 s to switch", "1秒長押しで切り替え")).font(.title3.weight(.bold)).foregroundStyle(TK.text)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .background(alignment: .leading) {
+                        GeometryReader { g in
+                            TK.warn.opacity(0.65).frame(width: holding ? g.size.width : 0)
+                                .animation(holding ? .linear(duration: 1) : .easeOut(duration: 0.15), value: holding)
+                        }
+                    }
+                    .background(TK.warn.opacity(0.3))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 1) { model.switchToBackup(); dismiss() } onPressingChanged: { holding = $0 }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(L.s("Double-tap and hold to switch", "ダブルタップして長押しで切り替え"))
+                    .padding(.top, 18)
                 Button { dismiss() } label: {
-                    Text(L.s("Cancel", "やめる")).font(.headline).foregroundStyle(TK.read).frame(maxWidth: .infinity, minHeight: 52)
-                        .tkPanel(radius: 10)
+                    Text(L.s("Cancel", "やめる")).font(.headline).foregroundStyle(TK.text).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                VStack(spacing: 2) {
-                    Text(L.s("Hold to switch", "長押しで切り替え")).font(.headline)
-                    Text(L.s("1 s", "1 秒")).font(.caption.bold())
-                }
-                .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: 10).fill(TK.redFill))
-                .onLongPressGesture(minimumDuration: 1) { model.switchToBackup(); dismiss() }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(L.s("Double-tap and hold to switch", "ダブルタップして長押しで切り替え"))
             }
+            .padding(24)
         }
-        .padding(20)
-        .presentationBackground(TK.bg)
+        .presentationBackground(TK.face)
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -579,12 +545,16 @@ struct SwitchConfirmSheet: View {
 struct SwitchedBanner: View {
     @EnvironmentObject var model: RemoteModel
     var body: some View {
-        Text(L.s("Switched to the backup: \(model.status?.mainName ?? "this Mac") is the main. To go back, use Return to Main on the Mac.",
-                 "バックアップに切り替え中：\(model.status?.mainName ?? "この Mac") がメインです。元に戻すときは Mac の画面で「メインに戻す」"))
-            .font(.footnote.weight(.bold)).foregroundStyle(TK.blue)
-            .lineLimit(2).minimumScaleFactor(0.8)
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            .background(TK.blueGround)
-            .overlay(alignment: .bottom) { TK.blue.opacity(0.6).frame(height: TK.line) }
+        VStack(alignment: .leading, spacing: 1) {
+            Text(L.s("Switched to the backup. \(model.status?.mainName ?? "This Mac") is the main.", "バックアップに切り替え中。\(model.status?.mainName ?? "この Mac") がメインです。"))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(TK.text)
+            Text(L.s("To go back, use Return to Main on the Mac.", "元に戻すときは、Mac の画面で「メインに戻す」を押します。"))
+                .font(.footnote).foregroundStyle(TK.sub)
+        }
+        .lineLimit(2).minimumScaleFactor(0.8)
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TK.face)
+        .accessibilityElement(children: .combine)
     }
 }

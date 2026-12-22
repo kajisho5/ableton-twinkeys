@@ -15,7 +15,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 }
 
 /// All user-facing text in English and Japanese.
-/// Japanese follows the wording of macOS itself (システム設定, 入力監視, 接続解除 …)
+/// Japanese follows the wording of macOS itself (システム設定, 入力監視 …)
 /// and keeps sentences short.
 struct Strings {
     let lang: AppLanguage
@@ -33,18 +33,20 @@ struct Strings {
     var searching: String { s("Searching for TwinKeys…", "TwinKeys を探しています…") }
     var chooseMac: String { s("Choose a Mac below and click Connect", "下の一覧から Mac を選んで「接続」をクリック") }
     func retrying(_ attempt: Int) -> String { s("No answer yet, retrying (attempt \(attempt))", "応答がありません。再試行中（\(attempt) 回目）") }
+    func retryingShort(_ attempt: Int) -> String { s("Reconnecting (attempt \(attempt))", "つなぎ直しています（\(attempt) 回目）") }
     var waitingForAnswer: String { s("Waiting for an answer…", "応答を待っています…") }
     func latencyLine(_ latency: String, _ roles: String) -> String { s("Latency \(latency)  ·  \(roles)", "遅延 \(latency)  ·  \(roles)") }
     var measuring: String { s("measuring…", "測定中…") }
     func statusLabel(_ h: String, _ d: String) -> String { s("Connection status: \(h). \(d)", "接続状態：\(h)。\(d)") }
 
-    var allNotesOff: String { s("All Notes Off", "オールノートオフ") }
+    var allNotesOff: String { s("All Notes Off", "全ノートオフ") }
     var allNotesOffHelp: String { s("Stop every sounding note on this Mac and the connected Mac (⌃⌘P)", "この Mac と接続先の Mac で鳴っている音をすべて止めます（⌃⌘P）") }
-    var allNotesOffHint: String { s("Sends All Notes Off to this Mac and to the connected Mac", "この Mac と接続先の Mac にオールノートオフを送ります") }
+    var allNotesOffHint: String { s("Sends All Notes Off to this Mac and to the connected Mac", "この Mac と接続先の Mac に全ノートオフを送ります") }
 
     // MARK: Banners
-    var needsInputMonitoring: String { s("Key capture needs Input Monitoring permission.", "キー入力を使うには「入力監視」の許可が必要です。") }
-    var openSystemSettings: String { s("Open System Settings…", "システム設定を開く…") }
+    var needsInputMonitoring: String { s("Reading the keyboard is not allowed yet", "キーボードの読み取りがまだ許可されていません") }
+    var needsInputMonitoringDetail: String { s("Once Input Monitoring is allowed, cue keys work even while Live is in front.", "「入力監視」を許可すると、Live が前にあってもキューを出せます。") }
+    var openSystemSettings: String { s("Open System Settings", "システム設定を開く") }
     var openSystemSettingsHint: String { s("Opens Privacy & Security, Input Monitoring", "「プライバシーとセキュリティ」の「入力監視」を開きます") }
     var checkAgain: String { s("Check Again", "もう一度確認") }
     var midiPortFailed: String { s("The TwinKeys MIDI port could not be created. Notes cannot reach your music software.", "TwinKeys の MIDI ポートを作成できませんでした。音楽ソフトにノートが届きません。") }
@@ -67,7 +69,6 @@ struct Strings {
     }
 
     // MARK: Peers
-    var nearbyTwinKeys: String { s("Nearby TwinKeys", "近くの TwinKeys") }
     var noPeersTitle: String { s("No TwinKeys found on this network", "このネットワークに TwinKeys が見つかりません") }
     var noPeersBody: String {
         s("Make sure both Macs are on the same Wi-Fi or wired network, and that TwinKeys is allowed in System Settings > Privacy & Security > Local Network.",
@@ -79,10 +80,10 @@ struct Strings {
     }
     var howToFix: String { s("How to Fix…", "対処方法…") }
     var connect: String { s("Connect", "接続") }
-    var disconnect: String { s("Disconnect", "接続解除") }
+    var disconnect: String { s("Disconnect", "接続を切る") }
     func connectTo(_ name: String) -> String { s("Connect to \(name)", "\(name) に接続") }
-    func disconnectFrom(_ name: String) -> String { s("Disconnect from \(name)", "\(name) との接続を解除") }
-    var disconnectHelp: String { s("Disconnect (⌘K)", "接続解除（⌘K）") }
+    func disconnectFrom(_ name: String) -> String { s("Disconnect from \(name)", "\(name) との接続を切る") }
+    var disconnectHelp: String { s("Disconnect (⌘K)", "接続を切る（⌘K）") }
     var incompatible: String { s("Different TwinKeys version. Use the same version on both Macs.", "TwinKeys のバージョンが違います。両方の Mac で同じバージョンを使ってください。") }
     var connectingShort: String { s("connecting…", "接続中…") }
     var anotherMac: String { s("another Mac", "相手の Mac") }
@@ -95,26 +96,17 @@ struct Strings {
         }
     }
 
-    // MARK: Mode and keyboard
-    var modeAndKeyboard: String { s("Mode and Keyboard", "モードとキーボード") }
+    // MARK: Sending, receiving, key capture
     var sendMyKeys: String { s("Send my keys", "キーを送信") }
     var sendMyKeysHint: String { s("Cue keys you press go to this Mac and to the connected Mac", "押したキューのキーを、この Mac と接続先の Mac に送ります") }
     var receiveNotes: String { s("Receive notes", "ノートを受信") }
     var receiveNotesHint: String { s("Notes from the connected Mac play on this Mac", "接続先の Mac から届いたノートを、この Mac で鳴らします") }
     var keyCapture: String { s("Key capture", "キー入力") }
-    var keyCaptureOn: String { s("Key capture: On", "キー入力: オン") }
-    var keyCaptureOff: String { s("Key capture: Off", "キー入力: オフ") }
-    var keyCaptureNotSending: String { s("Key capture: Not sending", "キー入力: 送信していません") }
     var valueOn: String { s("On", "オン") }
     var valueOff: String { s("Off", "オフ") }
-    var valueNotSending: String { s("Not sending", "送信していません") }
-    var valueNeedsPermission: String { s("Needs permission", "許可が必要") }
-    var keyCaptureNeedsPermission: String { s("Key capture: Needs permission", "キー入力: 許可が必要") }
-    var keyCapturePaused: String { s("Key capture: Paused (password field)", "キー入力: 一時停止中（パスワード入力中）") }
-    var valuePaused: String { s("Paused", "一時停止中") }
     var keyCaptureHelp: String { s("Turn key capture on or off (⌃⌘K)", "キー入力のオン／オフ（⌃⌘K）") }
 
-    // MARK: Permissions row
+    // MARK: Permissions
     var inputMonitoringAllowed: String { s("Input Monitoring: Allowed", "入力監視: 許可済み") }
     var inputMonitoringNotAllowed: String { s("Input Monitoring: Not allowed", "入力監視: 未許可") }
     var inputMonitoringChecking: String { s("Input Monitoring: Checking…", "入力監視: 確認中…") }
@@ -185,9 +177,9 @@ struct Strings {
     var codeMismatch: String { s("Different pairing code", "合言葉が違います") }
     func thisMacAddress(_ a: String) -> String { s("This Mac’s IP address: \(a)", "この Mac の IP アドレス: \(a)") }
     var noAddress: String { s("none (not on a network)", "なし（ネットワーク未接続）") }
-    var connectByIP: String { s("Connect by IP Address…", "IPアドレスで接続…") }
+    var connectByIP: String { s("Connect by IP Address…", "IP アドレスで接続…") }
     var connectByIPHint: String { s("If the other Mac is not listed (⇧⌘K)", "一覧に出ないときはこちら（⇧⌘K）") }
-    var connectByIPTitle: String { s("Connect by IP Address", "IPアドレスで接続") }
+    var connectByIPTitle: String { s("Connect by IP Address", "IP アドレスで接続") }
     var connectByIPExplain: String { s("Use this when the other Mac is not listed. Type the IP address shown on the other Mac under Settings > Pairing Code. Both Macs need the same pairing code.", "相手が一覧に出ないときに使います。相手の Mac の「設定」>「合言葉」に出ている IP アドレスを入れてください。合言葉が同じ必要があります。") }
     func portLabel(_ p: UInt16) -> String { s("Port \(p)", "ポート \(p)") }
     var invalidAddress: String { s("Type an IP address such as 192.168.1.20.", "192.168.1.20 のような IP アドレスを入れてください。") }
