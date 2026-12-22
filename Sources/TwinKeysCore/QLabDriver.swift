@@ -24,18 +24,25 @@ public final class QLabDriver: @unchecked Sendable {
     private let runLocal: (QLabCommand, Bool, @escaping (QLabResultCode) -> Void) -> Void
     private let snapshot: () -> QLabEngineSnapshot
     private let followLocal: (String?) -> Void
+    private let askNext: ((@escaping (String?) -> Void) -> Void)?
     private var settings: QLabSettings
     private var target: QLabTarget
     private var goGuard = QLabGoGuard()
     private struct Waiting {
         var cmd: QLabCommand
-        var forward: Conductor.QLabForward
+        /// nil: not sent to the backup yet (a GO waiting for `askNext`).
+        var forward: Conductor.QLabForward?
         var local: QLabResultCode?
         var startedAt: Double
         var done: (Outcome) -> Void
     }
     private var waiting: [Int: Waiting] = [:]
     private var nextID = 0
+    /// The last command that moved the playhead of this Mac's QLab.
+    private var lastMoveAt = -100.0
+    /// Held while commands go to the backup, so they leave in the order they were given. Taken before
+    /// `lock` and the Conductor's lock, never after them.
+    private let forwardLock = NSLock()
     private var last: QLabLastCommand?
     public var log: (String) -> Void = { _ in }
     /// The last command changed (main thread work: hand it on).
@@ -43,15 +50,22 @@ public final class QLabDriver: @unchecked Sendable {
 
     /// A command is settled when the backup has answered, or after this long.
     public static let settleLimit = 1.2
+    /// This soon after a command that moved the playhead, `snapshot` may still show the old cue: QLab
+    /// is asked before the GO (it polls every `QLabEngine.playheadInterval` anyway).
+    public static let moveSettles = 2.0
+    /// QLab did not say in time: the GO goes to the backup without a number.
+    public static let askLimit = 0.25
 
     /// `runLocal(cmd, asBackup, done)`: run on this Mac's QLab. `followLocal(number)`: move this
-    /// Mac's playhead to the main Mac's cue (QLabEngine.follow).
+    /// Mac's playhead to the main Mac's cue (QLabEngine.follow). `askNext(done)`: the number standing
+    /// by now, answered in order with `runLocal` (QLabEngine.askNext).
     public init(conductor: Conductor, settings: QLabSettings, target: QLabTarget, clock: @escaping () -> Double,
                 snapshot: @escaping () -> QLabEngineSnapshot,
                 runLocal: @escaping (QLabCommand, Bool, @escaping (QLabResultCode) -> Void) -> Void,
-                followLocal: @escaping (String?) -> Void) {
+                followLocal: @escaping (String?) -> Void,
+                askNext: ((@escaping (String?) -> Void) -> Void)? = nil) {
         self.conductor = conductor; self.settings = settings; self.target = target; self.clock = clock
-        self.snapshot = snapshot; self.runLocal = runLocal; self.followLocal = followLocal
+        self.snapshot = snapshot; self.runLocal = runLocal; self.followLocal = followLocal; self.askNext = askNext
     }
 
     public func setSettings(_ s: QLabSettings, target t: QLabTarget) {
@@ -123,11 +137,8 @@ public final class QLabDriver: @unchecked Sendable {
             break
         }
         // The backup follows the main Mac's cue number (design 5.3-3): the GO carries what stands by here.
-        var forwarded = cmd
-        if cmd.action == .go {
-            let n = snap.playhead?.number ?? ""
-            forwarded.expect = n.isEmpty || n.utf8.count > QLabCommand.maxNumberBytes ? nil : n
-        }
+        let ask = cmd.action == .go && now - lastMoveAt < Self.moveSettles ? askNext : nil
+        if cmd.action.starts || [.playheadNext, .playheadPrevious, .setPlayhead].contains(cmd.action) { lastMoveAt = now }
         nextID += 1
         let id = nextID
         let cue: QLabCue? = {
@@ -138,14 +149,41 @@ public final class QLabDriver: @unchecked Sendable {
             }
         }()
         last = QLabLastCommand(action: cmd.action, number: cue?.number ?? cmd.cueNumber, name: cue?.name, main: "waiting", backup: "waiting")
+        waiting[id] = Waiting(cmd: cmd, forward: nil, local: nil, startedAt: now, done: done)
+        let earlier = waiting.filter { $0.key < id && $0.value.forward == nil }.keys.sorted()
         lock.unlock()
+        // A GO still waiting for its number goes first: the backup must not get them the other way round.
+        for e in earlier { forward(e, number: nil) }
         // Both at the same moment: the backup first (its packet is on the way while this QLab works).
-        let forward = conductor.forwardQLab(forwarded)
-        lock.lock()
-        waiting[id] = Waiting(cmd: cmd, forward: forward, local: nil, startedAt: now, done: done)
-        lock.unlock()
+        if let ask {
+            ask { [weak self] n in self?.forward(id, number: n, known: true) }
+        } else {
+            forward(id, number: snap.playhead?.number)
+        }
         onLastChanged()
         runLocal(cmd, false) { [weak self] code in self?.localDone(id, code) }
+    }
+
+    /// Sends command `id` to the backup, once. `number`: the cue a GO starts here.
+    /// `known`: `number` was asked just now (the screen may have shown the cue before it).
+    private func forward(_ id: Int, number: String?, known: Bool = false) {
+        forwardLock.lock(); defer { forwardLock.unlock() }
+        lock.lock()
+        guard let w = waiting[id], w.forward == nil else { lock.unlock(); return }
+        if known, let number, id == nextID, let l = last {
+            last = QLabLastCommand(action: l.action, number: number, name: snapshot().allCues.first { $0.number == number }?.name,
+                                   main: l.main, backup: l.backup)
+        }
+        lock.unlock()
+        var cmd = w.cmd
+        if cmd.action == .go {
+            let n = number ?? ""
+            cmd.expect = n.isEmpty || n.utf8.count > QLabCommand.maxNumberBytes ? nil : n
+        }
+        let f = conductor.forwardQLab(cmd)
+        lock.lock()
+        waiting[id]?.forward = f
+        lock.unlock()
     }
 
     private func localDone(_ id: Int, _ code: QLabResultCode) {
@@ -162,15 +200,26 @@ public final class QLabDriver: @unchecked Sendable {
         let now = clock()
         var finished: [(Waiting, Outcome)] = []
         lock.lock()
+        let unsent = waiting.filter { $0.value.forward == nil && now - $0.value.startedAt >= Self.askLimit }.keys.sorted()
+        lock.unlock()
+        for id in unsent { forward(id, number: nil) }
+        // The Conductor is asked without `lock`: its hooks (`attach`) take `lock` while holding its own,
+        // so the other way round the two could wait for each other forever.
+        lock.lock()
+        let ids = waiting.values.compactMap { w -> UInt32? in if case let .sent(id)? = w.forward { return id }; return nil }
+        lock.unlock()
+        var delivery: [UInt32: String] = [:]
+        for id in ids { delivery[id] = conductor.qlabDelivery(id) }
+        lock.lock()
         for (id, w) in waiting {
             guard let local = w.local else {
                 if now - w.startedAt > Self.settleLimit + QLabEngine.replyTimeout {
                     waiting[id] = nil
-                    finished.append((w, Outcome(ok: false, error: "qlab_noAnswer", backup: backupText(w, now: now, final: true))))
+                    finished.append((w, Outcome(ok: false, error: "qlab_noAnswer", backup: backupText(w, delivery, final: true))))
                 }
                 continue
             }
-            let b = backupText(w, now: now, final: false)
+            let b = backupText(w, delivery, final: false)
             guard b != "waiting" || now - w.startedAt > Self.settleLimit else { continue }
             waiting[id] = nil
             let o = Outcome(ok: local.ran, error: local.ran ? nil : "qlab_" + local.name, backup: b == "waiting" ? "missing" : b)
@@ -185,12 +234,13 @@ public final class QLabDriver: @unchecked Sendable {
         for (w, o) in finished { w.done(o) }
     }
 
-    private func backupText(_ w: Waiting, now: Double, final: Bool) -> String {
+    private func backupText(_ w: Waiting, _ delivery: [UInt32: String], final: Bool) -> String {
         switch w.forward {
+        case nil: return final ? "missing" : "waiting"
         case .notLinked: return "notLinked"
         case .unsupported: return "unsupported"
         case let .sent(id):
-            let d = conductor.qlabDelivery(id)
+            guard let d = delivery[id] else { return "waiting" }         // sent just now
             return d == "unknown" ? "missing" : d
         }
     }

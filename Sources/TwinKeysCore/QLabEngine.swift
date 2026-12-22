@@ -68,11 +68,13 @@ public final class QLabEngine {
     /// The state to go back to when a stale link is heard again.
     private var liveState: QLabConnState = .ready
     private var probed = false
-    private struct Pending { var address: String; var at: Double; var done: (QLabReply?) -> Void }
+    private struct Pending { var address: String; var at: Double; var limit: Double; var done: (QLabReply?) -> Void }
     private var pending: [Pending] = []
 
     /// A command without an answer for this long failed ("noAnswer").
     public static let replyTimeout = 1.0
+    /// `/connect` may take longer: QLab makes it wait after wrong passcodes, or is opening a big workspace.
+    public static let connectTimeout = 5.0
     /// Nothing heard this long while ready: stale (design 5.2).
     public static let staleAfter = 2.0
     /// Running cues are read this often while any run (design 5.2: at most 5 a second).
@@ -141,9 +143,9 @@ public final class QLabEngine {
     public func tick() {
         let now = clock()
         // Commands without an answer.
-        let late = pending.filter { now - $0.at >= Self.replyTimeout }
+        let late = pending.filter { now - $0.at >= $0.limit }
         if !late.isEmpty {
-            pending.removeAll { now - $0.at >= Self.replyTimeout }
+            pending.removeAll { now - $0.at >= $0.limit }
             for p in late { p.done(nil) }
         }
         guard snapshot.transportUp else { return }
@@ -212,6 +214,18 @@ public final class QLabEngine {
         }
     }
 
+    /// Asks QLab which cue stands by right now (its number; nil: none, no number, or no answer).
+    /// QLab answers in order, so asked just before a GO this is the cue that GO starts, even when an
+    /// earlier command is still moving the playhead.
+    public func askNext(_ done: @escaping (String?) -> Void) {
+        guard let ws = snapshot.workspace?.uniqueID, snapshot.state.canControl else { done(nil); return }
+        request(OSCMessage(QLabOSCAddress.playheadUniqueID(ws))) { [weak self] r in
+            guard let self, let r, r.status == "ok", let id = r.string else { done(nil); return }
+            let n = self.snapshot.allCues.first { $0.uniqueID == id }?.number ?? ""
+            done(n.isEmpty ? nil : n)
+        }
+    }
+
     /// Backup: move the playhead to the main Mac's cue number, when it differs (design 3.3-2).
     @discardableResult
     public func follow(mainNumber: String?) -> Bool {
@@ -252,9 +266,13 @@ public final class QLabEngine {
         snapshot.workspace = ws
         set(.authorizing)
         let args: [OSCArgument] = config.passcode.isEmpty ? [] : [.string(config.passcode)]
-        request(OSCMessage(QLabOSCAddress.connect(ws.uniqueID), args)) { [weak self] r in
+        request(OSCMessage(QLabOSCAddress.connect(ws.uniqueID), args), limit: Self.connectTimeout) { [weak self] r in
             guard let self, self.snapshot.workspace?.uniqueID == ws.uniqueID, self.snapshot.state == .authorizing else { return }
-            guard let r else { return }        // no answer: tick() asks again from the start
+            guard let r else {                 // no answer: tick() asks again from the start
+                self.snapshot.workspace = nil
+                self.set(.connecting)
+                return
+            }
             let answer = r.string ?? (r.status == "ok" ? "ok" : r.status)
             if answer.hasPrefix("ok") {
                 self.connected(ws, permissions: Self.permissions(answer))
@@ -445,8 +463,8 @@ public final class QLabEngine {
 
     // MARK: Inside
 
-    private func request(_ m: OSCMessage, done: @escaping (QLabReply?) -> Void) {
-        pending.append(Pending(address: m.address, at: clock(), done: done))
+    private func request(_ m: OSCMessage, limit: Double = QLabEngine.replyTimeout, done: @escaping (QLabReply?) -> Void) {
+        pending.append(Pending(address: m.address, at: clock(), limit: limit, done: done))
         if pending.count > 512 { pending.removeFirst().done(nil) }
         send(SLIP.encode(m.encoded()))
     }

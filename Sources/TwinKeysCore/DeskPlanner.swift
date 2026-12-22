@@ -101,6 +101,9 @@ public enum DeskPlanner {
     /// row's fixed level when `otherLevels` is nil: levels could not be read) and, with
     /// `pullOtherToMinusInfinity`, pulls the other Mac's channels to −∞ at the same time.
     ///
+    /// This Mac's channels are never lowered: someone may already have raised them by hand and pulled
+    /// the other Mac's down. A row whose other channel is at −∞ leaves this Mac's channel alone.
+    ///
     /// `ownLevels`: this Mac's channels now, when read (a missing one is assumed to be down at
     /// −∞, so it rises from the bottom). An other-Mac channel whose level is not known (not read)
     /// is not faded: it goes to −∞ at the end of the fade.
@@ -124,7 +127,9 @@ public enum DeskPlanner {
             otherBefore[r.other] = target
             let ownNow = ownLevels?[r.own].map(DeskLevel.clamped)
             if let b = ownNow { ownBefore[r.own] = b }
-            moves.append(DeskMove(r.own, from: ownNow ?? DeskLevel.minusInfinity, to: target))
+            if target > ownNow ?? DeskLevel.minusInfinity {
+                moves.append(DeskMove(r.own, from: ownNow ?? DeskLevel.minusInfinity, to: target))
+            }
             if pullOtherToMinusInfinity {
                 moves.append(DeskMove(r.other, from: otherLevels == nil ? nil : target, to: DeskLevel.minusInfinity))
             }
@@ -143,8 +148,10 @@ public enum DeskPlanner {
         let after = record.plan.targets
         var moves: [DeskMove] = []
         for r in record.rows {
-            let ownFrom = current?[r.own] ?? after[r.own]
-            moves.append(DeskMove(r.own, from: ownFrom, to: record.ownBefore[r.own] ?? DeskLevel.minusInfinity))
+            // Not moved by the takeover: nothing to undo.
+            if let raisedTo = after[r.own] {
+                moves.append(DeskMove(r.own, from: current?[r.own] ?? raisedTo, to: record.ownBefore[r.own] ?? DeskLevel.minusInfinity))
+            }
             if record.pulledOther {
                 let otherFrom = current?[r.other] ?? after[r.other]
                 moves.append(DeskMove(r.other, from: otherFrom, to: record.otherBefore[r.other] ?? DeskLevel.clamped(r.fixedLevel)))

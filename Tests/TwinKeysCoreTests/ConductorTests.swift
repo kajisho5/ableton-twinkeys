@@ -246,7 +246,7 @@ final class ConductorTests: XCTestCase {
         pump()
         main.handleKey(KeyInput(keycode: 0x00, isDown: false)); pump()
         // The backup restarts (new nonce); later someone replays the captured note-on.
-        backup.setPairing(secret)
+        backup.setPairing(secret, nonce: SecureChannel.randomNonce())
         let before = backupMIDI.sent.count
         for b in captured { backup.receive(b, knownPeer: mainID.uuidString) }
         XCTAssertEqual(backupMIDI.sent.count, before)

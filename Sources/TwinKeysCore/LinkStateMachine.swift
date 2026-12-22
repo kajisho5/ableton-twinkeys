@@ -99,6 +99,12 @@ public struct LinkStateMachine: Sendable {
         [.safety(.manualDisconnect, peer: p), .sendBye(peer: p)]
     }
 
+    /// A hello from `peer` would link (not declined by the person, and not linked to another Mac).
+    public func wouldAccept(_ peer: String, now: Double) -> Bool {
+        if let p = self.peer { return p == peer }
+        return declined[peer].map { now - $0 >= Self.declineMemory } ?? true
+    }
+
     /// A hello arrived (the peer connects to us, or reconnects after a drop).
     public mutating func receivedHello(from peer: String, now: Double) -> [Action] {
         if let t = declined[peer], now - t >= Self.declineMemory { declined.removeValue(forKey: peer) }
@@ -197,24 +203,27 @@ public struct LinkStateMachine: Sendable {
 /// retried. A deliberate end (Disconnect on this Mac, or the other Mac saying goodbye when it quits)
 /// leaves the link idle and is not a loss.
 public struct MainLossWatch: Sendable {
+    /// When it was last heard (the link gives up after `LinkStateMachine.timeout` of silence).
     public private(set) var lostSince: Double?
-    private var wasConnected = false
+    private var linked: String?
     public init() {}
 
     public mutating func update(_ link: LinkStateMachine.State, now: Double) {
         switch link {
-        case .connected:
-            wasConnected = true
+        case let .connected(p):
+            linked = p
             lostSince = nil
         case .idle:
-            wasConnected = false
+            linked = nil
             lostSince = nil
-        case .connecting:
-            if wasConnected, lostSince == nil { lostSince = now }
+        case let .connecting(p, _, _):
+            // Another peer: the person switched away, nothing was lost.
+            if p != linked { linked = nil; lostSince = nil }
+            else if lostSince == nil { lostSince = now - LinkStateMachine.timeout }
         }
     }
 
-    /// Lost for at least `after` seconds.
+    /// Silent for at least `after` seconds.
     public func isLost(now: Double, after: Double = 3) -> Bool {
         lostSince.map { now - $0 >= after } ?? false
     }
