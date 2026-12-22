@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: November 14, 2026
+Last updated: December 22, 2026
 
 This policy covers **TwinKeys Remote** (the iPhone and iPad app) and **TwinKeys** (the Mac and Windows apps), made by Shogo Kajiyama / SEVENTHWELL.
 
@@ -19,7 +19,7 @@ This policy covers **TwinKeys Remote** (the iPhone and iPad app) and **TwinKeys*
 ## What it sends, and where
 
 - It sends data **only to TwinKeys on your Macs** on the same local network. It finds them with Bonjour and connects with TCP.
-- When it connects, it sends the random device ID, the device's name as iOS reports it (usually just "iPhone" or "iPad"), and the public half of the device key. After that it sends your commands (play, stop, clips, faders, cues and so on) and receives the state of Live (tracks, scenes, clip names, tempo and so on).
+- When it connects, it sends the random device ID, the device's name as iOS reports it (usually just "iPhone" or "iPad"), and the public half of the device key. After that it sends your commands (play, stop, clips, faders, cues and so on) and receives the state of Live (tracks, scenes, clip names, tempo and so on). When the Mac is set to drive QLab, it also receives the state of QLab (workspace name, cue numbers and names, what is running).
 - The connection is encrypted with Apple CryptoKit (X25519 key agreement, HKDF, ChaCha20-Poly1305). Only a device with the same pairing code, and only one you allowed on the Mac, can connect.
 - Your main Mac keeps a list of allowed devices (ID, name, public key, date) so the iPhone can reconnect. You can remove a device there at any time.
 
@@ -38,6 +38,7 @@ Nothing. We do not run any server for these apps and we receive no data from the
 ## TwinKeys for Mac
 
 - TwinKeys sends cues and notes only to your other Mac and to TwinKeys Remote on your local network.
+- When set to drive QLab, TwinKeys connects only to QLab on the same Mac (127.0.0.1). It tells the other Mac and TwinKeys Remote about the cue list, the next cue and what is running. The QLab passcode is kept in the Mac's keychain and is never sent to the other Mac or to an iPhone. The log may hold the workspace name and cue numbers.
 - To check for updates, TwinKeys asks GitHub (api.github.com) for the list of releases and downloads new versions from GitHub. GitHub receives your IP address, as with any web request; see the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). You can turn automatic checks off in TwinKeys Settings > Updates.
 - Settings and logs stay on your Mac (`~/Library/Application Support/TwinKeys/` and `~/Library/Logs/TwinKeys/`).
 

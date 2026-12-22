@@ -34,37 +34,39 @@ Show cue remote for two Macs
 
 ## 3. プロモーション用テキスト（Promotional Text）
 
-上限 170文字 ・ 今の文字数 **146**
+上限 170文字 ・ 今の文字数 **149**
 
 ```text
-Fire clips, scenes and cues in Ableton Live on a main and a backup Mac at once. New: GO runs your show from Live's scene list with one big button.
+One GO for Ableton Live or QLab on a main and a backup Mac at once. New: the show script on screen, both Macs' state always in sight, QLab cue lists.
 ```
 
 ## 4. 説明（Description）
 
-上限 4000文字 ・ 今の文字数 **2668**
+上限 4000文字 ・ 今の文字数 **3073**
 
 ```text
-TwinKeys Remote is a remote control for sound operators who run a show on two Macs: a main Mac and a backup Mac, both playing the same Ableton Live set. Every tap on your iPhone or iPad reaches Live on both Macs at the same time, so the backup is always ready to take over.
+TwinKeys Remote is a remote control for sound operators who run a show on two Macs: a main Mac and a backup Mac, both running the same Ableton Live set or QLab workspace. Every tap on your iPhone or iPad reaches both Macs at the same time, so the backup is always ready to take over.
 
 TwinKeys Remote works together with TwinKeys, a free Mac app (macOS 13 or later). Install TwinKeys on both Macs first. Without it, TwinKeys Remote cannot do anything.
 
 SCREENS
 • Session: the clip grid. Tap a clip to launch it, tap an empty slot to stop that track, or launch a whole scene. Playing clips show the time left.
 • Mixer: volume, pan, mute, solo, and Send A / Send B. Drag anywhere in a column. A dashed line marks 0 dB.
-• Cues: the same cue keys as on the main Mac, each showing what it does (the memo written on the Mac), plus the last cue and whether it reached the backup.
-• GO: Live's scene list becomes your script. The big GO launches the selected scene on both Macs and moves on. Back and Next only choose; they never play.
+• Keys: the same cue keys as on the main Mac, each showing what it does (the memo written on the Mac), plus the last cue and whether it reached the backup.
+• GO: Live's scene list becomes your script, with what is playing, the time left and what comes next. The big GO launches the selected scene on both Macs and moves on. Back and Next only choose; they never play.
+• List (QLab): the cue list, with running cues and the next one. GO, Back, Next, Stop and Panic work on both Macs.
 • Settings: show safety options and the connection.
 • Apple Watch: GO, choose scene and All Notes Off, through the iPhone.
 
 MADE FOR THE SHOW
-• Top bar: link status, delay to the backup, play, stop, tempo, position and All Notes Off.
+• The state of the main and the backup Mac is always at the top left, and All Notes Off (Panic with QLab) at the top right.
+• No color while everything is fine. Yellow means something needs you.
 • Show lock: freezes tempo and the mixer. You can also lock launches, stops and cues. GO and All Notes Off are never locked.
 • Stop and Stop all clips need a long press.
 • Faders can be kept at 0 dB or below.
 • A warning appears when the backup Mac has a different set open.
 • If the main Mac stops, switch to the backup Mac from the iPhone (hold 1 second to confirm).
-• Landscape first on iPhone. On iPad the screens spread into two or three columns.
+• iPhone works both ways up. On an iPad held sideways, the script, GO, the mixer and the cue keys share one screen.
 
 SAFE CONNECTION
 • Works only on your local network. No internet connection and no account needed.
@@ -72,8 +74,8 @@ SAFE CONNECTION
 • All traffic is encrypted.
 
 WHAT YOU NEED
-• Two Macs with TwinKeys 2.2 or later (free)
-• Ableton Live 11 or 12 on both Macs, with the TwinKeysBridge control surface (TwinKeys installs it for you)
+• Two Macs with TwinKeys 2.2 or later (free); 2.4 or later for QLab
+• On both Macs: Ableton Live 11 or 12 with the TwinKeysBridge control surface (TwinKeys installs it for you), or QLab 5
 • An iPhone or iPad with iOS 17 or later, on the same network as the Macs; watchOS 10 or later for the Apple Watch
 
 No Mac yet? Tap "Live sample" or "QLab sample" on the first screen to try the screens with made-up data.
@@ -83,7 +85,7 @@ TwinKeys Remote collects no data. No accounts, no analytics, no ads, no in-app p
 
 TwinKeys Remote is made by Shogo Kajiyama / SEVENTHWELL. Its source code is open on GitHub (MIT License).
 
-TwinKeys is an unofficial tool. It is not made, endorsed or supported by Ableton. Ableton and Live are trademarks of Ableton AG.
+TwinKeys is an unofficial tool. It is not made, endorsed or supported by Ableton or Figure 53. Ableton and Live are trademarks of Ableton AG. QLab is a product of Figure 53.
 ```
 
 ## 5. キーワード（Keywords）
@@ -122,16 +124,20 @@ https://kajisho5.github.io/ableton-twinkeys/privacy/
 2026 Shogo Kajiyama / SEVENTHWELL
 ```
 
-## 10. このバージョンの新機能（What's New。1.3.0 の変更を書いた文面）
+## 10. このバージョンの新機能（What's New。1.4.0 の変更を書いた文面）
 
-上限 4000文字 ・ 今の文字数 **332**
+上限 4000文字 ・ 今の文字数 **811**
 
 ```text
-• New look: a black screen with green lamps, easy to read on a dark stage (iPhone, iPad and Apple Watch).
-• Tempo and position in display windows like stage gear; time left as a segment meter.
-• Mixer levels as green, yellow and red LED-style meters.
-• The app now always uses the dark appearance.
-Nothing changes in how you use it.
+• New screens for iPhone, iPad and Apple Watch: your scenes as a script, with what is playing, the time left and what comes next.
+• The state of the main and the backup Mac is always in sight. No color while everything is fine; yellow when something needs you.
+• iPad held sideways: script, GO, mixer and cue keys on one screen.
+• QLab 5: GO, Back, Next, Stop and Panic on both Macs, and the cue list (TwinKeys 2.4 or later on the Macs).
+• Try the screens without a Mac: Live sample and QLab sample.
+• Fixed: after a short network break the app no longer jumps to another screen.
+• Fixed: GO and All Notes Off pressed while disconnected now say that nothing was sent.
+• The main Mac is reported as stopped after about 3 seconds.
+• Fixed: the Apple Watch no longer says a GO worked when it did not reach the Mac.
 ```
 
 **大事：** App Store で最初に出すバージョンには、この欄が出ません。今回がはじめてなら、次のバージョンのときに使ってください。自動で入れるとき（appstore-prepare）は、前のバージョンがないとこの欄を送りません。

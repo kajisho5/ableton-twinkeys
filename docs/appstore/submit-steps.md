@@ -261,11 +261,11 @@ GitHub で `docs/appstore/metadata-ja.md` と `metadata-en.md` を開いてお�
 4. **Attachment（添付）**：画面の動画があれば、ここに付けます（下の「Mac がないときの選択肢」）。
 
 ```text
-TwinKeys Remote is a remote control for TwinKeys, a free, open-source Mac app for theatre and concert sound operators (source and downloads: https://github.com/kajisho5/ableton-twinkeys). It controls Ableton Live on a main Mac and a backup Mac at the same time, over the local network only.
+TwinKeys Remote is a remote control for TwinKeys, a free, open-source Mac app for theatre and concert sound operators (source and downloads: https://github.com/kajisho5/ableton-twinkeys). It controls Ableton Live or QLab 5 on a main Mac and a backup Mac at the same time, over the local network only.
 
 IMPORTANT: the app needs a Mac to do anything.
-- It works only with a Mac running TwinKeys 2.2 or later and Ableton Live 11 or 12, on the same local network as the iPhone or iPad.
-- WITHOUT A MAC: on the first screen, under "NO MAC NEEDED TO TRY", tap "Live sample" (scenes and clips) or "QLab sample" (cue list and GO). Every screen then works with fictional sample data, "· Sample" is shown in the top bar, and nothing is sent anywhere. The Apple Watch app shows the same sample data. In Settings > Sample you can switch to the other sample, or tap "End the sample and connect to a Mac" to leave.
+- It works only with a Mac running TwinKeys 2.2 or later and Ableton Live 11 or 12 (or TwinKeys 2.4 or later and QLab 5), on the same local network as the iPhone or iPad.
+- WITHOUT A MAC: on the first screen, under "No Mac needed to try", tap "Live sample" (scenes and clips) or "QLab sample" (cue list and GO). Every screen then works with fictional sample data, "Sample" is shown in the top bar, and nothing is sent anywhere. The Apple Watch app shows the same sample data. In Settings > Sample you can switch to the other sample, or tap "End the sample and connect to a Mac" to leave.
 - One Mac is enough to try every screen. The backup Mac is optional.
 - There is no account and no sign-in.
 
@@ -277,13 +277,13 @@ Setup (about 10 minutes):
 5. In TwinKeys Remote, type the same code and tap Save. Allow Local Network access. Tap "Connect" next to the Mac.
 6. The iPhone and the Mac show the same 4 digits. Click "Allow" on the Mac.
 
-Screens: Session (clip grid: launch clips and scenes), Mixer (volume, pan, mute, solo, sends), Cues (the Mac's cue keys), GO (launches the scene selected in Live and selects the next one), Settings (show lock and what it stops, 0 dB fader cap, privacy policy and support links).
+Screens: GO (launches the scene selected in Live and selects the next one; on iPad together with the mixer and the cue keys), Session (clip grid: launch clips and scenes), Mixer (volume, pan, mute, solo, sends), List (QLab's cue list, only with QLab), Keys (the Mac's cue keys), Settings (show lock and what it stops, 0 dB fader cap, privacy policy and support links).
 Apple Watch app: GO, choose scene and All Notes Off. It talks only to the iPhone app (WatchConnectivity), never to the Macs.
 Full guide: https://kajisho5.github.io/ableton-twinkeys/guide/#controlling-live-from-an-iphone-or-ipad-twinkeys-remote
 
 Network and privacy: the app connects only to TwinKeys on the user's own Macs (Bonjour service _twinkeys-remote._tcp, then TCP). It does not connect to the internet and collects no data. The connection is encrypted with Apple CryptoKit.
 
-TwinKeys is an unofficial tool, not affiliated with or endorsed by Ableton. "Ableton" and "Live" are named only to say which software it works with.
+TwinKeys is an unofficial tool, not affiliated with or endorsed by Ableton or Figure 53. "Ableton", "Live" and "QLab" are named only to say which software it works with.
 ```
 
 動画を付けたときは、上の文の「Full guide: …」の行のあとに、どちらか1行を足します（本当のことだけを書きます）。
