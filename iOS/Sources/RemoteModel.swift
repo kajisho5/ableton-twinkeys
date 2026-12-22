@@ -63,7 +63,7 @@ final class RemoteModel: ObservableObject {
     @Published var pane: Pane = {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-pane"), i + 1 < a.count, let p = Pane(rawValue: a[i + 1]) { return p }
-        return .session
+        return .go
     }()
     /// When the Mac was last heard, once it has stopped answering (nil while it answers).
     @Published var lostAt: Date?
@@ -763,6 +763,21 @@ final class RemoteModel: ObservableObject {
                                           complete: true)
                                 : nil)
         if target.drivesQLab { loadDemoQLab(target) }
+        if !trialMode { loadDemoFault() }
+    }
+
+    /// `-demo -fault backup` / `-fault main`: how the screens look when a Mac is gone (screenshots).
+    private func loadDemoFault() {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-fault"), i + 1 < a.count else { return }
+        if a[i + 1] == "backup" {
+            status?.backupLinked = false; status?.backupLiveConnected = false; status?.latencyMs = nil
+        } else if a[i + 1] == "main" {
+            backupMacName = "Backup Stage Mac"
+            macs = [FoundMac(id: "Backup Stage Mac", endpoint: .service(name: "Backup Stage Mac", type: RemoteProtocol.serviceType, domain: "local.", interface: nil))]
+            wasConnected = true
+            lostAt = Date().addingTimeInterval(-12)
+        }
     }
 
     // MARK: QLab sample (`-demo -target qlab`, or "QLab sample"; fictional workspace and cue names)

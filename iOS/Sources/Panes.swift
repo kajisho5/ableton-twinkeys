@@ -1,199 +1,10 @@
 import SwiftUI
 import TwinKeysCore
 
-// MARK: - Session
-
-/// Scenes and the clip grid. Playing clips show the time left (for the next cue).
-struct SessionView: View {
-    @EnvironmentObject var model: RemoteModel
-    /// Landscape / wide: scenes as a column at the right edge of the grid.
-    var showSceneColumn: Bool
-    @State private var jump = ""
-
-    var body: some View {
-        let live = model.live
-        GeometryReader { geo in
-        ScrollViewReader { proxy in
-            ScrollView([.vertical]) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        SmallCaps("SCENES", spoken: L.s("Scenes", "シーン"))
-                        Spacer()
-                        TextField(L.s("Jump (number or name)", "ジャンプ（番号か名前）"), text: $jump)
-                            .textFieldStyle(.plain).foregroundStyle(TK.read)
-                            .padding(.horizontal, 10).frame(minHeight: 34)
-                            .tkPanel(radius: 6, fill: TK.bg)
-                            .frame(maxWidth: 200)
-                            .onSubmit { if let i = jumpTarget() { withAnimation { proxy.scrollTo("scene-\(i)", anchor: .center) } } }
-                        Toggle(isOn: $model.followSelection) {
-                            Text(L.s("Follow", "追従")).font(TK.mono(.footnote)).tracking(1)
-                        }
-                        .toggleStyle(TKToggleKeyStyle())
-                    }
-                    if !showSceneColumn {
-                        ForEach(live.scenes) { sc in sceneRow(sc).id("scene-\(sc.index)") }
-                        stopAllButton
-                        SmallCaps("CLIPS", spoken: L.s("Clips", "クリップ")).padding(.top, 6)
-                    }
-                    clipGrid(live, cellWidth: cellWidth(geo.size.width, tracks: live.tracks.count))
-                    if showSceneColumn { stopAllButton }
-                }
-                .padding(12)
-            }
-            .onChange(of: live.song.selectedScene) { s in
-                if model.followSelection { withAnimation { proxy.scrollTo("scene-\(s)", anchor: .center) } }
-            }
-        }
-        }
-    }
-
-    /// Cells share the width (landscape fills the screen); narrow screens scroll sideways.
-    private func cellWidth(_ width: CGFloat, tracks: Int) -> CGFloat {
-        guard tracks > 0 else { return 96 }
-        let side: CGFloat = showSceneColumn ? (Self.rowNumberWidth + Self.sceneColumnWidth + 12) : 0
-        let w = (width - 24 - side - CGFloat(tracks - 1) * 6) / CGFloat(tracks)
-        return min(150, max(88, w.rounded(.down)))
-    }
-    static let rowNumberWidth: CGFloat = 22
-    static let sceneColumnWidth: CGFloat = 58
-
-    private func jumpTarget() -> Int? {
-        let q = jump.trimmingCharacters(in: .whitespaces)
-        if let n = Int(q), n >= 1, n <= model.live.scenes.count { return n - 1 }
-        return model.live.scenes.first { $0.name.localizedCaseInsensitiveContains(q) }?.index
-    }
-
-    private func sceneRow(_ sc: LiveScene) -> some View {
-        Button { model.run(.fireScene(sc.index)) } label: {
-            HStack(spacing: 12) {
-                Rectangle().fill(Color(hex: sc.color)).frame(width: 4)
-                Text("\(sc.index + 1)").font(TK.mono(.body)).monospacedDigit().foregroundStyle(TK.dim)
-                Text(sc.name).font(.body.weight(sc.playing ? .bold : .regular)).foregroundStyle(TK.read).lineLimit(1)
-                Spacer()
-                if sc.playing { Text(L.s("Playing", "再生中")).font(.caption.bold()).foregroundStyle(TK.accent) }
-                if sc.playing { LED(size: 6) }
-                Image(systemName: "play.fill").foregroundStyle(sc.playing ? TK.accent : TK.read)
-            }
-            .padding(.trailing, 14)
-            .frame(minHeight: 48)
-            .background(sc.playing ? TK.keyTop : TK.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(sc.playing ? TK.accent : sc.index == model.live.song.selectedScene ? TK.blue : TK.stroke,
-                                                                     lineWidth: sc.playing || sc.index == model.live.song.selectedScene ? 1.5 : TK.line))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L.s("Scene \(sc.index + 1) \(sc.name)", "シーン \(sc.index + 1) \(sc.name)"))
-    }
-
-    /// Stops every clip; long press only.
-    private var stopAllButton: some View {
-        Label(L.s("Stop all clips (hold)", "全クリップ停止（長押し）"), systemImage: "stop.circle")
-            .font(.footnote.bold()).foregroundStyle(TK.read)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .tkPanel(radius: 8)
-            .onLongPressGesture(minimumDuration: 0.5) { model.run(.stopAll) }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(L.s("Double-tap and hold to stop every clip", "ダブルタップして長押しで全クリップを停止"))
-    }
-
-    private func clipGrid(_ live: LiveState, cellWidth cw: CGFloat) -> some View {
-        ScrollView(.horizontal, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    if showSceneColumn { Color.clear.frame(width: Self.rowNumberWidth, height: 1) }
-                    ForEach(live.tracks) { t in
-                        // A1: the track's colour as a thin frame and a bar at the left, name in spaced capitals.
-                        Text(t.name.uppercased()).font(TK.mono(.caption)).tracking(1).foregroundStyle(TK.read).lineLimit(1)
-                            .padding(.leading, 9).padding(.trailing, 4).frame(width: cw, alignment: .leading).frame(minHeight: 22)
-                            .tkPanel(radius: 4, fill: Color(tkRGB: 0x0A0A0A), stroke: Color(hex: t.color))
-                            .overlay(alignment: .leading) { Color(hex: t.color).frame(width: 3) }
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .accessibilityLabel(t.name)
-                    }
-                    if showSceneColumn {
-                        Text(L.s("Scene", "シーン")).font(TK.mono(.caption2)).tracking(1).foregroundStyle(TK.dim)
-                            .lineLimit(1).minimumScaleFactor(0.7).frame(width: Self.sceneColumnWidth)
-                    }
-                }
-                ForEach(live.scenes) { sc in
-                    HStack(spacing: 6) {
-                        if showSceneColumn {
-                            Text(String(format: "%02d", sc.index + 1)).font(TK.mono(.caption)).monospacedDigit().foregroundStyle(TK.dim)
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                                .frame(width: Self.rowNumberWidth)
-                                .accessibilityLabel("\(sc.index + 1)")
-                        }
-                        ForEach(live.tracks) { t in clipCell(live, t.index, sc.index, width: cw) }
-                        if showSceneColumn {
-                            Button { model.run(.fireScene(sc.index)) } label: {
-                                Image(systemName: "play.fill").foregroundStyle(sc.playing ? TK.accent : TK.read)
-                                    .frame(width: Self.sceneColumnWidth, height: 46)
-                                    .tkPanel(radius: 8, fill: sc.playing ? TK.keyTop : TK.panel, stroke: sc.playing ? TK.accent : TK.stroke,
-                                             lineWidth: sc.playing ? 1.5 : TK.line)
-                                    .overlay(alignment: .topTrailing) { if sc.playing { LED(size: 4).padding(5) } }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L.s("Scene \(sc.index + 1)", "シーン \(sc.index + 1)"))
-                        }
-                    }
-                    .id(showSceneColumn ? "scene-\(sc.index)" : "row-\(sc.index)")
-                }
-                HStack(spacing: 6) {
-                    if showSceneColumn { Color.clear.frame(width: Self.rowNumberWidth, height: 1) }
-                    ForEach(live.tracks) { t in
-                        Button { model.run(.stopTrack(t.index)) } label: {
-                            Image(systemName: "square.fill").font(.caption).foregroundStyle(TK.dim).frame(width: cw, height: 32)
-                                .tkPanel(radius: 6, fill: TK.bg)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L.s("Stop \(t.name)", "\(t.name) を停止"))
-                    }
-                }
-            }
-        }
-    }
-
-    private func clipCell(_ live: LiveState, _ t: Int, _ s: Int, width cw: CGFloat) -> some View {
-        let c = (t < live.clips.count && s < live.clips[t].count) ? live.clips[t][s] : LiveClip(scene: s, hasClip: false)
-        return Button {
-            model.run(c.hasClip ? .fireClip(track: t, scene: s) : .stopTrack(t))
-        } label: {
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(c.hasClip ? TK.panel : TK.bg)
-                if c.hasClip {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(c.name).font(.caption.bold()).foregroundStyle(TK.read).lineLimit(1)
-                            Spacer(minLength: 2)
-                            if c.isPlaying, let left = live.secondsLeft(track: t) {
-                                Text(formatTimeLeft(left)).font(TK.mono(.caption2)).monospacedDigit().foregroundStyle(TK.accent)
-                            }
-                        }
-                        if c.isPlaying, let p = live.progress[t], p.count == 2, p[1] > 0 {
-                            SegmentMeter(value: p[0] / p[1], segments: 10).frame(height: 6)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(6)
-                    Rectangle().fill(Color(hex: c.color)).frame(height: 4).frame(maxHeight: .infinity, alignment: .bottom)
-                } else {
-                    RoundedRectangle(cornerRadius: 1).fill(TK.stroke).frame(width: 9, height: 9)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(width: cw, height: 46)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(c.isPlaying ? TK.accent : (c.isTriggered ? TK.yellow : (c.hasClip ? TK.stroke : Color(tkRGB: 0x1C1C1C))),
-                                                                     lineWidth: c.isPlaying || c.isTriggered ? 2 : TK.line))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(c.hasClip ? "\(c.name)\(c.isPlaying ? L.s(", playing", "、再生中") : "")" : L.s("Empty slot, stops the track", "空のスロット（トラックを停止）"))
-    }
-}
-
 // MARK: - Mixer
 
-/// The whole column is the fader: drag anywhere in it. The dashed line is 0 dB.
+/// The whole column is the fader: drag anywhere in it. The dashed line is 0 dB. `compact`: beside the
+/// script on an iPad, volumes only.
 /// Volume, Pan, Send A and Send B are shown on the same faders (one at a time).
 struct MixerView: View {
     @EnvironmentObject var model: RemoteModel
@@ -232,44 +43,29 @@ struct MixerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !sideModes {
-                // On one line when there is room; otherwise the modes go under the title.
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        mixerTitle
-                        Spacer()
-                        modePicker.frame(width: CGFloat(modes.count) * 90)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        mixerTitle
-                        modePicker
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            if !sideModes && !compact { modePicker }
             if model.mixerLocked {
                 Label(L.s("Show lock: the mixer cannot be changed", "本番ロック中はミキサーを変えられません"), systemImage: "lock.fill")
-                    .font(.caption).foregroundStyle(TK.dim)
+                    .font(.caption).foregroundStyle(TK.sub)
             }
-            HStack(alignment: .top, spacing: 10) {
-                GeometryReader { g in
-                    let n = model.live.tracks.count + 1
-                    let w = min(110, max(compact ? 58 : 66, (g.size.width - CGFloat(n - 1) * 6) / CGFloat(max(1, n))))
-                    ScrollView(.horizontal) {
+            GeometryReader { g in
+                // The master stays at the right; the tracks scroll beside it when they do not fit.
+                let n = CGFloat(model.live.tracks.count + 1)
+                let side: CGFloat = sideModes ? 98 : 0
+                let w = min(110, max(compact ? 46 : 70, (g.size.width - side - (n - 1) * 6) / n))
+                HStack(alignment: .top, spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 6) {
                             ForEach(model.live.tracks) { t in strip(t.index, t.name, t.color, t.volume, t.pan, t.sends, t.mute, t.solo, model.live.meters[t.index], width: w) }
-                            strip(-1, "Master", "#8E8E93", model.live.master.volume, model.live.master.pan, [], false, false, model.live.masterMeter, width: w)
                         }
-                        .padding(.bottom, 4)
-                        .frame(minHeight: g.size.height, alignment: .top)
+                        .frame(height: g.size.height)
                     }
-                }
-                if sideModes {
-                    VStack(spacing: 8) {
-                        ForEach(modes, id: \.self) { modeButton($0) }
-                        Spacer()
+                    strip(-1, L.s("Master", "マスター"), "#A3A8B0", model.live.master.volume, model.live.master.pan, [], false, false, model.live.masterMeter, width: w)
+                        .frame(height: g.size.height)
+                    if sideModes {
+                        VStack(spacing: 8) { ForEach(modes, id: \.self) { modeButton($0, height: 48) } }.frame(width: 92)
                     }
-                    .frame(width: 84)
                 }
             }
         }
@@ -278,22 +74,15 @@ struct MixerView: View {
         .onChange(of: modes) { _, now in if !now.contains(mode) { mode = .volume } }
     }
 
-    private var mixerTitle: some View {
-        SmallCaps("MIXER", spoken: L.s("Mixer", "ミキサー"))
-    }
-
     private var modePicker: some View {
-        Picker("", selection: $mode) {
-            ForEach(modes, id: \.self) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.segmented)
+        HStack(spacing: 6) { ForEach(modes, id: \.self) { modeButton($0, height: 44) } }
     }
 
-    private func modeButton(_ m: Mode) -> some View {
+    private func modeButton(_ m: Mode, height: CGFloat) -> some View {
         Button { mode = m } label: {
-            Text(m.title).font(TK.mono(.subheadline)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity)
+            Text(m.title).font(.subheadline.weight(mode == m ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity)
         }
-        .buttonStyle(TKButtonStyle(kind: mode == m ? .green : .plain, radius: 8, minHeight: 48))
+        .buttonStyle(TKButtonStyle(kind: mode == m ? .on : .plain, minHeight: height, padding: 6))
         .accessibilityAddTraits(mode == m ? .isSelected : [])
     }
 
@@ -341,26 +130,28 @@ struct MixerView: View {
 
     private func strip(_ i: Int, _ name: String, _ color: String, _ vol: Double, _ pan: Double, _ sends: [Double], _ mute: Bool, _ solo: Bool, _ meter: [Double]?, width: CGFloat) -> some View {
         VStack(spacing: 6) {
-            Text(valueText(vol, pan, sends)).font(TK.mono(.caption)).monospacedDigit().foregroundStyle(TK.read)
+            Text(valueText(vol, pan, sends)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(TK.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
             GeometryReader { g in
                 let h = g.size.height
                 let value = position(vol, pan, sends)
-                // A1: a console fader (track, scale, cap) and a green-yellow-red LED meter at the right.
+                // A console fader and, at its right, the level.
                 ZStack(alignment: .bottom) {
                     HStack(alignment: .bottom, spacing: 4) {
                         ZStack(alignment: .bottom) {
-                            faderScale.frame(width: 30)
-                            Capsule().fill(Color(tkRGB: 0x141414)).frame(width: 6)
-                            faderCap.frame(width: 30, height: Self.capHeight)
+                            Capsule().fill(TK.ground).frame(width: 5)
+                            faderCap.frame(maxWidth: 34).frame(height: Self.capHeight)
                                 .offset(y: -(h - Self.capHeight) * min(1, max(0, value ?? 0)))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        SegmentMeter(value: meter?.max() ?? 0, segments: 24, vertical: true, vu: true, spacing: 2)
-                            .frame(width: 9)
+                        ZStack(alignment: .bottom) {
+                            Rectangle().fill(TK.ground)
+                            Rectangle().fill(TK.sub).frame(height: h * min(1, max(0, meter?.max() ?? 0)))
+                        }
+                        .frame(width: 7)
                     }
                     if mode == .volume {
-                        Rectangle().stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(TK.dim)
+                        Rectangle().stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(TK.faint)
                             .frame(height: 1).offset(y: -((h - Self.capHeight) * RemoteModel.zeroDB + Self.capHeight / 2))
                     }
                 }
@@ -381,21 +172,20 @@ struct MixerView: View {
                 .opacity(model.mixerLocked || value == nil ? 0.5 : 1)
             }
             .frame(minHeight: 120)
-            if i >= 0 {
-                HStack(spacing: 4) {
-                    toggle("M", mute, TK.yellow) { model.run(.setMute(track: i, on: !mute)) }
-                    toggle("S", solo, TK.blue) { model.run(.setSolo(track: i, on: !solo)) }
-                }
+            // The master has none, but its fader is as long as the others (their 0 dB lines meet).
+            // One above the other in a narrow strip, so that a finger still finds them.
+            let pair = width < 70 ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            pair {
+                toggle("M", mute, warns: true, L.s("Mute \(name)", "\(name) をミュート")) { model.run(.setMute(track: i, on: !mute)) }
+                toggle("S", solo, warns: false, L.s("Solo \(name)", "\(name) をソロ")) { model.run(.setSolo(track: i, on: !solo)) }
             }
-            // The track's colour as the frame of the name plate.
-            Text(name.uppercased()).font(TK.mono(.caption2)).tracking(1).foregroundStyle(TK.read).lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity, minHeight: 20)
-                .tkPanel(radius: 4, fill: TK.bg, stroke: Color(hex: color), lineWidth: 1.5)
+            .opacity(i >= 0 ? 1 : 0).allowsHitTesting(i >= 0).accessibilityHidden(i < 0)
+            Capsule().fill(Color(hex: color)).frame(height: 3)
+            Text(name).font(.caption.weight(.semibold)).foregroundStyle(TK.text).lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(5)
         .frame(width: width)
-        .tkPanel(radius: 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(TK.face))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name) \(mode.title) \(valueText(vol, pan, sends))")
         .accessibilityAdjustableAction { dir in
@@ -416,38 +206,24 @@ struct MixerView: View {
 
     private static let capHeight: CGFloat = 20
 
-    /// Scale marks beside the fader track (decoration).
-    private var faderScale: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<11, id: \.self) { k in
-                if k > 0 { Spacer(minLength: 0) }
-                HStack(spacing: 0) {
-                    Rectangle().frame(width: 6, height: 1)
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-        .padding(.vertical, Self.capHeight / 2)
-        .foregroundStyle(Color(tkRGB: 0x333333))
-        .accessibilityHidden(true)
-    }
-
-    /// The fader cap: dark key with a white line.
     private var faderCap: some View {
-        RoundedRectangle(cornerRadius: 4).fill(TK.cap)
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(TK.capLine, lineWidth: TK.line))
-            .overlay(Rectangle().fill(TK.read).frame(height: 2).padding(.horizontal, 4))
+        RoundedRectangle(cornerRadius: 5).fill(Color(tkRGB: 0x474D56))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(tkRGB: 0x6B727C), lineWidth: TK.hairline))
+            .overlay(Rectangle().fill(TK.text).frame(height: 2).padding(.horizontal, 5))
             .accessibilityHidden(true)
     }
 
-    private func toggle(_ label: String, _ on: Bool, _ color: Color, _ action: @escaping () -> Void) -> some View {
+    /// Mute is yellow (that track is silent); solo is only bright.
+    private func toggle(_ label: String, _ on: Bool, warns: Bool, _ spoken: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).font(TK.mono(.subheadline)).frame(maxWidth: .infinity, minHeight: 34)
-                .foregroundStyle(on ? color : TK.read)
-                .tkPanel(radius: 6, fill: on ? color.opacity(0.18) : TK.panel, stroke: on ? color : TK.stroke, lineWidth: on ? 1.5 : TK.line)
+            Text(label).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: compact ? 38 : 44)
+                .foregroundStyle(!on ? TK.text : warns ? TK.warn : TK.ground)
+                .tkPanel(radius: 8, fill: !on ? TK.ground : warns ? TK.warnGround : TK.text, stroke: !on ? TK.line : warns ? TK.warn : TK.text)
         }
         .buttonStyle(.plain)
         .disabled(model.mixerLocked)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -455,129 +231,89 @@ struct MixerView: View {
 
 struct CuesView: View {
     @EnvironmentObject var model: RemoteModel
-    var compact = false
 
     var body: some View {
         GeometryReader { geo in
-        let cols = compact ? 4 : (geo.size.width > 640 ? 4 : 3)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                lastCue
-                SmallCaps("CUE KEYS", spoken: L.s("Cue keys", "キューのキー"))
-                let keys = model.status?.cueKeys ?? []
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
-                    ForEach(keys) { k in
-                        Button { model.cue(k.keycode) } label: { cueButton(k) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(k.memo.isEmpty ? k.label : "\(k.memo), \(k.label)")
-                    }
-                }
-                if keys.contains(where: { $0.memo.isEmpty }) || !compact {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if keys.contains(where: { $0.memo.isEmpty }) {
-                            Label(L.s("Keys without a memo: write one in the Mac's Settings > Cue Keys and it shows here.",
-                                      "メモのないキーは、Mac の「設定」>「キューのキー」でメモを書くと、何をするかがここに出ます。"),
-                                  systemImage: "info.circle")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    LastCueLine().padding(.horizontal, 20).padding(.vertical, 12).background(TK.face)
+                    VStack(alignment: .leading, spacing: 14) {
+                        CueKeyGrid(columns: geo.size.width > 640 ? 4 : 2)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L.s("A key does what it does on the Mac. What moves in Live depends on your MIDI Map.",
+                                     "押すと、Mac でそのキーを押したのと同じです。何が動くかは Live の MIDI マップで決まります。"))
+                            if (model.status?.cueKeys ?? []).contains(where: { $0.memo.isEmpty }) {
+                                Text(L.s("Write memos on the Mac: Settings > Cue Keys.", "メモは Mac の「設定」>「キューのキー」で書けます。"))
+                            }
                         }
-                        if !compact {
-                            Text(L.s("A button does what that key does on the Mac. What moves in Live depends on your MIDI Map.",
-                                     "押すと、Mac でそのキーを押したのと同じ。何が動くかは Live の MIDI マップで決まります。"))
+                        .font(.footnote).foregroundStyle(TK.sub)
+                        // With QLab the bar above has PANIC; Live's notes are stopped here.
+                        if model.qlabOnly {
+                            Button(action: model.allNotesOff) {
+                                Text(L.s("All Notes Off (both Macs)", "全ノートオフ（2台とも）")).font(.headline).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(TKButtonStyle(kind: .stop, minHeight: 56))
                         }
+                        macs
                     }
-                    .font(.caption).foregroundStyle(TK.dim)
+                    .padding(.horizontal, 20)
                 }
-                if !compact {
-                    Button(action: model.allNotesOff) {
-                        VStack(spacing: 4) {
-                            Text("ALL NOTES OFF").font(.system(.title2, design: .monospaced, weight: .heavy)).tracking(3)
-                                .foregroundStyle(TK.red).lineLimit(1).minimumScaleFactor(0.5)
-                                .accessibilityHidden(true)
-                            Text(L.s("All Notes Off (both Macs)", "オールノートオフ（2台とも）")).font(.headline).foregroundStyle(TK.redSoft)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, minHeight: 88)
-                        .background(NotesOffBackground(radius: 12, lineWidth: 2))
-                    }
-                    .buttonStyle(.plain)
-                    SmallCaps("MACS")
-                    macs
-                }
-            }
-            .padding(compact ? 0 : 12)
-        }
-        }
-    }
-
-    /// What the key does (its memo) first; the key itself small. Keys without a memo show the key large.
-    @ViewBuilder private func cueButton(_ k: RemoteStatus.CueKeySummary) -> some View {
-        VStack(alignment: k.memo.isEmpty ? .center : .leading, spacing: 5) {
-            if k.memo.isEmpty {
-                Text(k.label).font(TK.mono(.title2)).foregroundStyle(TK.read).lineLimit(1).minimumScaleFactor(0.6)
-                if !compact { Text(L.s("No memo", "メモなし")).font(.caption2).foregroundStyle(TK.dim) }
-            } else {
-                Text(k.memo).font(compact ? .subheadline.bold() : .headline).foregroundStyle(TK.read).lineLimit(2).minimumScaleFactor(0.7)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: 6) {
-                    Text(k.label).font(TK.mono(.caption)).foregroundStyle(TK.dim).lineLimit(1)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .tkPanel(radius: 4, fill: TK.bg)
-                    if !compact { Text(L.s("key", "キー")).font(.caption2).foregroundStyle(TK.dim) }
-                }
+                .padding(.bottom, 16)
             }
         }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 68, alignment: k.memo.isEmpty ? .center : .leading)
-        .tkPanel(radius: 8)
-    }
-
-    private var lastCue: some View {
-        let c = model.status?.lastCue
-        return HStack(spacing: 12) {
-            Text(c?.label ?? "–").font(TK.mono(.title)).foregroundStyle(TK.read).lineLimit(1).minimumScaleFactor(0.5)
-                .frame(width: 60, height: 50)
-                .tkPanel(radius: 8, fill: TK.bg)
-            VStack(alignment: .leading, spacing: 2) {
-                SmallCaps("LAST CUE", spoken: L.s("Last cue", "直前のキュー"))
-                Text(c.map { $0.memo.isEmpty ? $0.label : $0.memo } ?? L.s("No cue yet", "まだありません")).font(.headline).foregroundStyle(TK.read).lineLimit(1)
-                if let c { Text(L.s("\(c.label) key · cue \(c.count) since connecting", "\(c.label) キー ・ 接続してから \(c.count) 回目")).font(.caption).foregroundStyle(TK.dim) }
-            }
-            Spacer()
-            if let d = c?.delivery {
-                Image(systemName: d == "delivered" ? "checkmark.circle.fill" : d == "missing" ? "exclamationmark.circle.fill" : "circle.dotted")
-                    .font(.title2).foregroundStyle(d == "delivered" ? TK.accent : d == "missing" ? TK.red : TK.dim)
-                    .shadow(color: d == "delivered" ? TK.accent.opacity(0.5) : .clear, radius: 4)
-                    .accessibilityLabel(d == "delivered" ? L.s("Reached the backup", "バックアップに届きました")
-                                        : d == "missing" ? L.s("No confirmation", "届いた確認がありません") : d)
-            }
-        }
-        .padding(12)
-        .tkPanel(radius: 10, stroke: c?.delivery == "missing" ? TK.red : TK.stroke, lineWidth: c?.delivery == "missing" ? 1.5 : TK.line)
     }
 
     private var macs: some View {
         let st = model.status
-        return VStack(alignment: .leading, spacing: 10) {
-            row(L.s("Main Mac", "メインの Mac"), st?.mainName ?? "—", st?.mainLiveConnected == true ? L.s("Live connected", "Live 接続済み") : L.s("Live not connected", "Live 未接続"), st?.mainLiveConnected == true)
-            row(L.s("Backup Mac", "バックアップの Mac"), st?.backupName ?? "—",
-                st?.backupLinked != true ? L.s("Not linked", "未接続")
-                    : st?.backupLiveConnected == true ? L.s("Linked · Live ✓", "接続済み・Live ✓") : L.s("Linked · Live ✗ no answer", "接続済み・Live ✗ 応答なし"),
-                st?.backupLinked == true && st?.backupLiveConnected == true)
+        return VStack(alignment: .leading, spacing: 0) {
+            row(L.s("Main", "メイン"), st?.mainName, L.s("Live is not answering", "Live が応答しません"), st?.mainLiveConnected == true || model.qlabOnly)
+            TK.line.frame(height: TK.hairline)
+            row(L.s("Backup", "バックアップ"), st?.backupName,
+                st?.backupLinked != true ? L.s("Not linked", "つながっていません") : L.s("Live is not answering", "Live が応答しません"),
+                st?.backupLinked == true && (st?.backupLiveConnected == true || model.qlabOnly))
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tkPanel(radius: 10)
     }
 
-    private func row(_ title: String, _ name: String, _ detail: String, _ ok: Bool) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            LED(color: ok ? TK.accent : TK.yellow, size: 8).padding(.top, 5)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(TK.mono(.subheadline)).foregroundStyle(TK.read)
-                Text("\(name) · \(detail)").font(.caption).foregroundStyle(TK.dim)
+    private func row(_ title: String, _ name: String?, _ trouble: String, _ ok: Bool) -> some View {
+        HStack(spacing: 10) {
+            MacState(name: title, ok: ok)
+            Text(name ?? "—").font(.subheadline).foregroundStyle(TK.sub).lineLimit(1)
+            Spacer(minLength: 8)
+            if !ok { Text(trouble).font(.footnote.weight(.semibold)).foregroundStyle(TK.warn).lineLimit(1).minimumScaleFactor(0.8) }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The cue keys: what each does (its memo) first, the key itself under it.
+struct CueKeyGrid: View {
+    @EnvironmentObject var model: RemoteModel
+    var columns: Int
+    /// Under the script on an iPad: lower keys.
+    var small = false
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+            ForEach(model.status?.cueKeys ?? []) { k in
+                Button { model.cue(k.keycode) } label: { label(k) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(k.memo.isEmpty ? k.label : "\(k.memo), \(k.label)")
             }
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private func label(_ k: RemoteStatus.CueKeySummary) -> some View {
+        VStack(alignment: .leading, spacing: small ? 3 : 8) {
+            Text(k.memo.isEmpty ? L.s("No memo", "メモなし") : k.memo).font(small ? .footnote.weight(.semibold) : .title3.weight(.semibold))
+                .foregroundStyle(k.memo.isEmpty ? TK.faint : TK.text).lineLimit(small ? 1 : 2).minimumScaleFactor(0.7)
+                .multilineTextAlignment(.leading)
+            Text(k.label).font(small ? .footnote : .body).foregroundStyle(TK.sub).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, small ? 10 : 16).padding(.vertical, small ? 8 : 12)
+        .frame(maxWidth: .infinity, minHeight: small ? 56 : 88, alignment: .leading)
+        .tkPanel(radius: small ? 10 : 14, fill: k.memo.isEmpty ? TK.face : TK.key)
+        .contentShape(Rectangle())
     }
 }
 
@@ -620,7 +356,7 @@ struct SettingsPane: View {
                 } footer: {
                     Text(L.s("You are looking at made-up data. Nothing is sent to a Mac.", "架空のデータを表示しています。Mac には何も送っていません。"))
                 }
-                .listRowBackground(TK.panel)
+                .listRowBackground(TK.face)
             }
             Section(L.s("Show safety", "本番の安全")) {
                 // Turning the lock off only with the 1 s hold on the lock button.
@@ -628,7 +364,7 @@ struct SettingsPane: View {
                 Toggle(L.s("Faders stop at 0 dB", "フェーダーの上限を 0dB にする"), isOn: $model.capAtZeroDB)
                 Toggle(L.s("Follow the selection in Live", "Live の選択に追従"), isOn: $model.followSelection)
             }
-            .listRowBackground(TK.panel)
+            .listRowBackground(TK.face)
             Section {
                 lockToggle(.tempo, L.s("Tempo", "テンポ"))
                 lockToggle(.mixer, L.s("Mixer (volume, pan, sends, M/S)", "ミキサー（音量・パン・センド・M/S）"))
@@ -642,20 +378,20 @@ struct SettingsPane: View {
                 Text(L.s("All Notes Off and unlocking (1 s hold) are never stopped. Change these while the lock is off.",
                          "全ノートオフと「ロックの解除（1 秒長押し）」は止めません。ロック中は変えられません。"))
             }
-            .listRowBackground(TK.panel)
+            .listRowBackground(TK.face)
             connectionSection
             Section(L.s("About", "このアプリについて")) {
                 Link(L.s("Privacy policy", "プライバシーポリシー"), destination: Self.site(L.ja ? "ja/privacy/" : "privacy/"))
                 Link(L.s("Help and support", "使い方・サポート"), destination: Self.site(L.ja ? "ja/support/" : "support/"))
                 Text(L.s("TwinKeys Remote by Shogo Kajiyama / SEVENTHWELL. Unofficial tool, not affiliated with Ableton.",
                          "TwinKeys Remote（制作 Shogo Kajiyama / SEVENTHWELL）。非公式のツールで、Ableton 社とは関係ありません。"))
-                    .font(.footnote).foregroundStyle(TK.dim)
+                    .font(.footnote).foregroundStyle(TK.sub)
             }
-            .listRowBackground(TK.panel)
+            .listRowBackground(TK.face)
         }
-        // A1: black behind the rows, near-black rows (as the other panes).
+        // The same ground and rows as the other panes.
         .scrollContentBackground(.hidden)
-        .background(TK.bg)
+        .background(TK.ground)
     }
 
     // MARK: Connection (docs/design-links.md)
@@ -667,14 +403,14 @@ struct SettingsPane: View {
             linkRow("desktopcomputer", L.s("Backup", "バックアップ"), model.status?.backupName ?? model.backupMacName ?? "—", backupState)
             if model.qlabOn, let q = model.qlabStatus {
                 linkRow("list.bullet.rectangle", "QLab", "\(q.workspaceName ?? "—")（\(model.status?.mainName ?? "Mac")）",
-                        q.state.canControl ? (text: connectedText, color: Color.tkOK) : (text: L.s("Not connected", "つながっていません"), color: Color.tkWarn))
+                        q.state.canControl ? (text: connectedText, color: TK.text) : (text: L.s("Not connected", "つながっていません"), color: TK.warn))
             }
             linkRow("applewatch", "Apple Watch", L.s("TwinKeys (Watch)", "TwinKeys（Watch）"), watchState)
             linkRow("iphone", L.s("Pairing code", "合言葉"), model.pairingCode, nil)
             Button(L.s("Connect to another Mac (for example the backup)", "別の Mac につなぐ（バックアップなど）")) { model.chooseAnotherMac() }
                 .disabled(model.locked)
         }
-        .listRowBackground(TK.panel)
+        .listRowBackground(TK.face)
     }
 
     private typealias LinkState = (text: String, color: Color)
@@ -682,40 +418,40 @@ struct SettingsPane: View {
     private var connectedText: String { "✓ " + L.s("Connected", "つながっています") }
 
     private var mainState: LinkState {
-        if model.isConnected { return (text: connectedText, color: Color.tkOK) }
-        return (text: L.s("Not connected", "つながっていません"), color: Color.tkDanger)
+        if model.isConnected { return (text: connectedText, color: TK.text) }
+        return (text: L.s("Not connected", "つながっていません"), color: TK.warn)
     }
 
     /// As the top bar: the backup's link and its own Live.
     private var backupState: LinkState? {
         guard model.isConnected, let st = model.status else { return nil }
-        guard st.backupLinked else { return (text: L.s("Backup not linked", "バックアップ未接続"), color: Color.tkWarn) }
-        guard st.backupLiveConnected else { return (text: L.s("Live ✗ no answer", "Live ✗ 応答なし"), color: Color.tkWarn) }
-        let ms = st.latencyMs.map { " · \(Int($0.rounded())) ms" } ?? ""
-        return (text: "✓ Live ✓" + ms, color: Color.tkOK)
+        guard st.backupLinked else { return (text: L.s("Backup not linked", "バックアップ未接続"), color: TK.warn) }
+        guard st.backupLiveConnected else { return (text: L.s("Live ✗ no answer", "Live ✗ 応答なし"), color: TK.warn) }
+        let ms = st.latencyMs.map { " \(Int($0.rounded())) ms" } ?? ""
+        return (text: "✓ Live ✓" + ms, color: TK.text)
     }
 
     private var watchState: LinkState {
-        guard let w = model.watch, w.paired else { return (text: L.s("Not paired", "ペアリングされていません"), color: TK.dim) }
+        guard let w = model.watch, w.paired else { return (text: L.s("Not paired", "ペアリングされていません"), color: TK.sub) }
         guard w.appInstalled else {
-            return (text: L.s("Not installed (install it from the Watch app)", "入っていません（Watch の App で入れられます）"), color: TK.dim)
+            return (text: L.s("Not installed (install it from the Watch app)", "入っていません（Watch の App で入れられます）"), color: TK.sub)
         }
         guard w.reachable else {
-            return (text: L.s("Not reachable (open TwinKeys on the watch)", "届きません（Watch で TwinKeys を開いてください）"), color: Color.tkWarn)
+            return (text: L.s("Not reachable (open TwinKeys on the watch)", "届きません（Watch で TwinKeys を開いてください）"), color: TK.warn)
         }
-        return (text: connectedText, color: Color.tkOK)
+        return (text: connectedText, color: TK.text)
     }
 
     private func linkRow(_ symbol: String, _ title: String, _ detail: String, _ state: LinkState?) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.title3)
-                .foregroundStyle(TK.dim)
+                .foregroundStyle(TK.sub)
                 .frame(width: 30)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.bold()).foregroundStyle(TK.read)
-                Text(detail).font(.caption).foregroundStyle(TK.dim).lineLimit(1)
+                Text(title).font(.subheadline.bold()).foregroundStyle(TK.text)
+                Text(detail).font(.caption).foregroundStyle(TK.sub).lineLimit(1)
             }
             Spacer(minLength: 8)
             if let state {
@@ -737,7 +473,7 @@ struct SettingsPane: View {
                              set: { on in if on { model.lockScope.insert(part) } else { model.lockScope.remove(part) } })) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if let note { Text(note).font(.caption).foregroundStyle(TK.dim) }
+                if let note { Text(note).font(.caption).foregroundStyle(TK.sub) }
             }
         }
         .disabled(model.locked)

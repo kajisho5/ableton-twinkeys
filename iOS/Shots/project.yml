@@ -1,0 +1,27 @@
+# Screenshots of the iPad held sideways (CI only; not part of the app or its release project).
+# An app cannot turn an iPad's window by itself any more and simctl has no "rotate", so a UI test turns the
+# simulator. `xcodegen generate` here makes TwinKeysShots.xcodeproj; the app must be installed already.
+name: TwinKeysShots
+options:
+  bundleIdPrefix: io.github.kajisho5
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  TwinKeysShots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ShotsTests.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kajisho5.twinkeys.shots
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+schemes:
+  TwinKeysShots:
+    build:
+      targets:
+        TwinKeysShots: [test]
+    test:
+      targets: [TwinKeysShots]

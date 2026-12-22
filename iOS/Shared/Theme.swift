@@ -26,7 +26,7 @@ enum TK {
     /// No answer, not delivered, muted: a person must notice.
     static let warn = Color(tkRGB: 0xF2B33D)
     /// The ground of a warning.
-    static let warnGround = Color(tkRGB: 0x33270F)
+    static let warnGround = Color(tkRGB: 0x33290F)
     /// Text on a button filled with `warn` (9.8:1).
     static let warnInk = Color(tkRGB: 0x1B1500)
     /// All Notes Off, PANIC. Nothing else is red.
@@ -52,6 +52,8 @@ struct MacState: View {
     let ok: Bool
     var style: Font.TextStyle = .subheadline
     var quiet = false
+    /// What VoiceOver says instead of "connected" / "no answer".
+    var spoken: String? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -62,7 +64,7 @@ struct MacState: View {
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue(ok ? L.s("connected", "つながっています") : L.s("no answer", "応答なし"))
+        .accessibilityValue(spoken ?? (ok ? L.s("connected", "つながっています") : L.s("no answer", "応答なし")))
     }
 }
 
