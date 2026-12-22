@@ -932,7 +932,7 @@ final class AppModel: ObservableObject {
         let readiness = snap?.readiness ?? .notReady(.notConnected)
         if case let .notReady(why) = readiness {
             let note = NSTextField(wrappingLabelWithString: t.deskCannotMove(why))
-            note.textColor = .systemOrange
+            note.textColor = NSColor(Theme.warning)
             note.preferredMaxLayoutWidth = 300
             note.frame.size = note.fittingSize
             alert.accessoryView = note
@@ -1196,6 +1196,7 @@ final class AppModel: ObservableObject {
         // A peer that connected to us but is not (yet) in the Bonjour list still gets a row.
         if let id = s.linkedPeerID, !peers.contains(where: { $0.id == id }) {
             s.peers.append(PeerInfo(id: id, name: nameFor(id), sends: true, receives: false))
+            s.linkedPeerListed = false
         }
         s.sendKeys = snap.sendKeys
         s.receiveNotes = snap.receiveNotes
@@ -1229,12 +1230,15 @@ final class AppModel: ObservableObject {
         mainLoss.update(snap.link, now: uptime)
         s.claimsMain = conductor.claimsMain
         s.mainLost = !settings.sendKeys && mainLoss.isLost(now: uptime)
+        s.peerLostSeconds = mainLoss.isLost(now: uptime) ? mainLoss.lostSince.map { Int(uptime - $0) } : nil
+        s.lastPeerID = settings.lastPeerID
         s.liveConnected = bridge.isConnected
         conductor.setLiveConnected(s.liveConnected)
         // One snapshot per refresh (it copies the whole Live state).
         let live = s.liveConnected ? bridge.snapshot() : nil
         conductor.setLocalSet(live.map { SetSummary($0) })
         s.setDiff = conductor.setDiff
+        s.setsMatch = conductor.setsMatch
         s.backupLiveConnected = conductor.peerLiveConnected
         s.bridgeInstalled = LiveBridgeInstaller.isInstalled
         // Live still runs an older script (it loads the new files at its next start).

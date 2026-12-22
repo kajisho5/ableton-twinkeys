@@ -2,39 +2,33 @@
 import SwiftUI
 import TwinKeysCore
 
+/// The main window (docs/design/review-2026-12/all-mac-main.png): before connecting, the Macs to
+/// choose from; after that, one sentence and the two Macs side by side.
 struct ContentView: View {
     let state: ViewState
     let actions: ViewActions
     @State private var showingHelp = false
-    @State private var showingSetRows = false
+    @State private var showingMacs = false
     private var t: Strings { state.t }
+    private var isSetup: Bool { state.link == .notConnected }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Rectangle().fill(Theme.separator).frame(height: 1)
+            MainHeader(state: state, actions: actions)
+            Hairline()
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.groupSpacing) {
-                    linksSection
-                    if !state.isPaired { pairingBanner }
-                    if state.inputMonitoring != .granted && state.sendKeys { permissionBanner }
-                    if !state.midiPortReady || !state.problems.isEmpty { problemBanner }
-                    UpdateBanner(state: state, actions: actions)
-                    if state.cueKeysLeaking { cueLeakBanner }
-                    if state.mainLost && !state.claimsMain { mainLostBanner }
-                    if state.claimsMain { claimsMainBanner }
-                    if let d = state.desk, DeskBanner.shows(d) {
-                        DeskBanner(desk: d, t: t, onRestore: actions.restoreDesk, onDismiss: actions.dismissDeskBanner)
+                if isSetup {
+                    SetupView(state: state, actions: actions, showHelp: { showingHelp = true })
+                } else {
+                    VStack(spacing: 0) {
+                        Notices(state: state, actions: actions)
+                            .padding(.horizontal, Theme.outerPadding)
+                        MainTable(state: state, actions: actions)
                     }
-                    if let d = state.setDiff { setDiffBanner(d) }
-                    if !state.cueKeys.isEmpty || state.lastCue != nil { CuePanel(state: state) }
-                    if state.target.drivesQLab { QLabPanel(state: state) }
-                    peersSection
-                    modeSection
-                    permissionRow
                 }
-                .padding(Theme.outerPadding)
             }
+            Hairline()
+            footer
         }
         .frame(minWidth: Theme.minWindow.width, minHeight: Theme.minWindow.height)
         .background(Theme.windowBackground)
@@ -49,487 +43,230 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Header (always visible: status + panic)
+    // MARK: Bottom bar
 
-    private var statusColor: Color {
-        switch state.link {
-        case .connected: return Theme.ok
-        case .connecting: return Theme.warning
-        case .notConnected: return state.peers.isEmpty ? Theme.warning : Theme.idleDot
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            StatusDot(color: statusColor, size: 10)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.headline).font(.system(size: Theme.body, weight: .semibold)).lineLimit(1)
-                Text(state.detail).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+    private var footer: some View {
+        HStack(spacing: 8) {
+            if !isSetup {
+                Button(t.disconnect, action: actions.disconnect)
+                    .buttonStyle(TKButtonStyle())
+                    .accessibilityLabel(t.disconnectFrom(state.peerName))
+                    .help(t.disconnectHelp)
+                Button(t.otherMacButton) { showingMacs = true }
+                    .buttonStyle(TKButtonStyle())
+                    .popover(isPresented: $showingMacs, arrowEdge: .top) { otherMacs }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(t.statusLabel(state.headline, state.detail))
             Spacer(minLength: 8)
-            Button(t.allNotesOff, action: actions.panic)
-                .buttonStyle(TKButtonStyle(kind: .destructive))
-                .help(t.allNotesOffHelp)
-                .accessibilityHint(t.allNotesOffHint)
+            SettingsButton(open: actions.openSettings) { Text(t.settingsMenu) }
+                .buttonStyle(TKButtonStyle())
         }
         .padding(.horizontal, Theme.outerPadding)
-        .padding(.vertical, 12)
+        .padding(.vertical, 14)
+        .background(Theme.groupBackground)
     }
 
-    // MARK: Connections (docs/design-links.md)
-
-    /// Who is connected: the other Mac, the iPhones and their Apple Watch (as the iPhones report it).
-    /// Clicking opens Settings, where the allowed devices are.
-    private var linksSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionLabel(t.linkSection)
-            linksButton
-                .accessibilityLabel(t.linkAccessibility(state.linkChips))
-                .accessibilityHint(t.linkOpensSettings)
-                .help(t.linkOpensSettings)
-        }
+    /// While linked, the list of Macs is out of the way until asked for. A popover, not a sheet:
+    /// cue keys keep working while it is open.
+    private var otherMacs: some View {
+        // The popover closes before a sheet opens over the window.
+        let list = MacList(state: state, actions: actions, showHelp: { closeMacs { showingHelp = true } },
+                           openSheet: { s in closeMacs { actions.setSheet(s) } })
+            .padding(.vertical, 8)
+        return ViewThatFits(in: .vertical) { list; ScrollView { list } }
+            .frame(width: 440)
+            .frame(maxHeight: 480)
+            .background(Theme.windowBackground)
+            .foregroundStyle(Theme.textPrimary)
     }
 
-    @ViewBuilder private var linksButton: some View {
-        if #available(macOS 14, *) {
-            SettingsLink { linksBox }
-                .buttonStyle(.plain)
-        } else {
-            Button(action: actions.openSettings) { linksBox }
-                .buttonStyle(.plain)
-        }
+    private func closeMacs(then open: @escaping () -> Void) {
+        showingMacs = false
+        DispatchQueue.main.async(execute: open)
     }
+}
 
-    private var linksBox: some View {
-        TKGroup {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 24) {
-                    linkChipViews
-                    Spacer(minLength: 0)
-                }
-                VStack(alignment: .leading, spacing: 8) { linkChipViews }
+/// Always visible: how things are in one sentence, and All Notes Off in the same place.
+struct MainHeader: View {
+    let state: ViewState
+    let actions: ViewActions
+    private var t: Strings { state.t }
+
+    var body: some View {
+        let line = state.summary
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                sentence(line)
+                Spacer(minLength: 0)
+                Button(t.allNotesOff, action: actions.panic)
+                    .buttonStyle(TKButtonStyle(kind: .stop))
+                    .help(t.allNotesOffHelp)
+                    .accessibilityHint(t.allNotesOffHint)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            if state.mainLost && !state.claimsMain { takeover }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Theme.groupRadius))
+        .padding(.leading, 24)
+        .padding(.trailing, Theme.outerPadding)
+        .padding(.vertical, 13)
+        .background(line.isWarning ? Theme.warningBackground : Theme.windowBackground)
     }
 
-    private var linkChipViews: some View {
-        ForEach(state.linkChips) { chip in linkChipView(chip) }
-    }
-
-    private func linkChipView(_ c: LinkChip) -> some View {
-        let idle = c.tone == .idle
-        return HStack(spacing: 8) {
-            Image(systemName: linkSymbol(c.kind))
-                .font(.system(size: 20))
-                .foregroundStyle(idle ? Theme.idleDot : Theme.textPrimary)
-                .frame(width: 28, height: 26)
-                .overlay(alignment: .topTrailing) {
-                    if !idle { StatusDot(color: c.tone == .ok ? Theme.ok : Theme.warning).offset(x: 3, y: -1) }
-                }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(c.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(idle ? Theme.textSecondary : Theme.textPrimary)
-                    .lineLimit(1)
-                Text(c.detail)
-                    .font(.system(size: Theme.caption))
-                    .foregroundStyle(c.tone == .warning ? Theme.warning : Theme.textSecondary)
-                    .lineLimit(1)
-            }
-        }
-    }
-
-    private func linkSymbol(_ k: LinkChip.Kind) -> String {
-        switch k {
-        case .mac: return "desktopcomputer"
-        case .phone: return "iphone"
-        case .watch: return "applewatch"
-        case .desk: return "slider.vertical.3"
-        }
-    }
-
-    // MARK: Banners
-
-    private var permissionBanner: some View {
-        TKGroup(border: Theme.warning) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(Theme.warning)
-                    .font(.system(size: 14, weight: .semibold))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(t.needsInputMonitoring)
-                        .font(.system(size: 12, weight: .semibold))
+    private func sentence(_ line: SummaryLine) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let mark = line.mark { StatusMark(ok: mark, size: 14) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(line.text)
+                    .font(.system(size: line.isWarning ? 18 : Theme.headline, weight: .bold))
+                    .monospacedDigit()
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !line.detail.isEmpty {
+                    Text(line.detail).font(.system(size: Theme.body))
+                        .foregroundStyle(line.isWarning ? Theme.textPrimary : Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        Button(t.openSystemSettings, action: actions.openInputMonitoringSettings)
-                            .buttonStyle(TKButtonStyle(kind: .primary))
-                            .accessibilityHint(t.openSystemSettingsHint)
-                        Button(t.checkAgain, action: actions.recheckPermissions)
-                            .buttonStyle(TKButtonStyle())
-                    }
                 }
             }
-            .padding(12)
         }
+        .foregroundStyle(line.isWarning ? Theme.warning : Theme.textPrimary)
+        .frame(minHeight: 32)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(t.statusLabel(line.text, line.detail))
     }
 
-    /// 2.3: the main Mac stopped answering; this (receiving) Mac can take over.
-    private var mainLostBanner: some View {
-        TKGroup(border: Theme.dangerText) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) { mainLostText; Spacer(); becomeMainButton }
-                VStack(alignment: .leading, spacing: 8) { mainLostText; becomeMainButton }
+    /// 2.3: the main Mac stopped answering; this (receiving) Mac can take over (asks first).
+    private var takeover: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) { takeoverText; Spacer(minLength: 0); becomeMain }
+            VStack(alignment: .leading, spacing: 8) { takeoverText; becomeMain }
+        }
+        .padding(.leading, 20)
+    }
+
+    private var takeoverText: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(state.takeoverLine)
+            Text(t.mainLostMessage)
+        }
+        .font(.system(size: Theme.body))
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var becomeMain: some View {
+        Button(t.becomeMainButton, action: actions.becomeMain).buttonStyle(TKButtonStyle(kind: .primary))
+    }
+}
+
+/// Boxes for what needs a person: permissions, problems, updates, the role, the console, the sets.
+struct Notices: View {
+    let state: ViewState
+    let actions: ViewActions
+    @State private var showingSetRows = false
+    private var t: Strings { state.t }
+
+    var body: some View {
+        // No spacing of its own: an empty list takes no room.
+        VStack(spacing: 0) {
+            Group {
+                if !state.midiPortReady || !state.problems.isEmpty { problems }
+                if state.inputMonitoring != .granted && state.sendKeys { permission }
+                if !state.keyCapture && state.sendKeys && state.link == .notConnected { captureOff }
+                if state.cueKeysLeaking { cueLeak }
+                if state.link != .notConnected && state.localNetwork == .denied { localNetwork }
+                if state.claimsMain { claimsMain }
+                if let d = state.desk, DeskBanner.shows(d) {
+                    DeskBanner(desk: d, t: t, onRestore: actions.restoreDesk, onDismiss: actions.dismissDeskBanner)
+                }
+                if let d = state.setDiff { setDiff(d) }
+                if let d = state.qlabDiff {
+                    Notice(title: t.qlabCuesDiffer(d.mainCount, d.backupCount)) { EmptyView() }
+                }
+                UpdateBanner(state: state, actions: actions)
             }
-            .padding(12)
+            .padding(.top, 12)
         }
     }
 
-    private var mainLostText: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(t.mainLostTitle).font(.system(size: 12, weight: .semibold))
-            Text(t.mainLostMessage).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private var permission: some View {
+        Notice(title: t.needsInputMonitoring, lines: [NoticeLine(text: t.needsInputMonitoringDetail)]) {
+            Button(t.checkAgain, action: actions.recheckPermissions)
+                .buttonStyle(TKButtonStyle())
+            Button(t.openSystemSettings, action: actions.openInputMonitoringSettings)
+                .buttonStyle(TKButtonStyle(kind: .primary))
+                .accessibilityHint(t.openSystemSettingsHint)
         }
     }
 
-    private var becomeMainButton: some View {
-        Button(t.becomeMainButton, action: actions.becomeMain).buttonStyle(TKButtonStyle(kind: .destructive))
+    private var captureOff: some View {
+        Notice(title: t.captureOffTitle, lines: [NoticeLine(text: t.keysCaptureOff)]) {
+            Button(t.keyCaptureMenuOn) { actions.setKeyCapture(true) }.buttonStyle(TKButtonStyle())
+        }
     }
 
-    private var isLinked: Bool { if case .connected = state.link { return true }; return false }
+    private var cueLeak: some View {
+        Notice(title: t.cueKeysPassThrough) {
+            Button(t.openAccessibilitySettings, action: actions.openAccessibilitySettings)
+                .buttonStyle(TKButtonStyle(kind: .primary))
+        }
+    }
+
+    private var localNetwork: some View {
+        Notice(title: t.localNetworkNotAllowed, lines: [NoticeLine(text: t.noPeersDenied)]) {
+            Button(t.openLocalNetworkSettings, action: actions.openLocalNetworkSettings).buttonStyle(TKButtonStyle())
+        }
+    }
+
+    private var problems: some View {
+        let others = state.problems.filter { $0 != .midiPort }.map { t.problem($0) }
+        let title = !state.midiPortReady ? t.midiPortFailed : others.first ?? t.midiPortFailed
+        return Notice(title: title, lines: (state.midiPortReady ? Array(others.dropFirst()) : others).map { NoticeLine(text: $0) }) { EmptyView() }
+    }
 
     /// 2.3: this Mac made itself the main.
-    private var claimsMainBanner: some View {
-        TKGroup(border: Theme.accent) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(t.thisMacIsMain).font(.system(size: 12, weight: .bold))
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .background(Capsule().fill(Theme.accent.opacity(0.2)))
-                    Text(t.thisMacIsMainDetail).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                Button(t.handOverMain, action: actions.handOverMain).buttonStyle(TKButtonStyle())
-                    .disabled(!isLinked)
-                    .help(isLinked ? "" : t.handOverNeedsLink)
-            }
-            .padding(12)
+    private var claimsMain: some View {
+        Notice(title: t.thisMacIsMain, lines: [NoticeLine(text: t.thisMacIsMainDetail)], warning: false) {
+            Button(t.handOverMain, action: actions.handOverMain).buttonStyle(TKButtonStyle())
+                .disabled(!state.isLinked)
+                .help(state.isLinked ? "" : t.handOverNeedsLink)
         }
     }
 
     /// 2.1: the two Macs have different Live sets (only warns; nothing is changed).
-    private func setDiffBanner(_ d: SetDiff) -> some View {
-        TKGroup(border: Theme.warning) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("⚠ " + t.setDiffTitle).font(.system(size: 12, weight: .semibold))
-                        Text(t.setDiffSummary(d)).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                    }
-                    Spacer()
-                    if !d.rows.isEmpty {
-                        Button(showingSetRows ? t.setDiffHide : t.setDiffDetails) { showingSetRows.toggle() }
-                            .buttonStyle(TKButtonStyle())
-                    }
-                }
-                if showingSetRows {
-                    ForEach(Array(d.rows.enumerated()), id: \.offset) { _, r in
-                        Text(t.setDiffRow(r)).font(.system(size: Theme.caption)).lineLimit(1).truncationMode(.middle)
-                    }
-                    Text(t.setDiffNote).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(12)
+    private func setDiff(_ d: SetDiff) -> some View {
+        var lines = [NoticeLine(text: t.setDiffSummary(d))]
+        if showingSetRows {
+            lines += d.rows.map { NoticeLine(text: t.setDiffRow($0)) }
+            lines.append(NoticeLine(text: t.setDiffNote))
         }
-    }
-
-    private var cueLeakBanner: some View {
-        TKGroup(border: Theme.warning) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(t.cueKeysPassThrough)
-                    .font(.system(size: 12, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(t.openAccessibilitySettings, action: actions.openAccessibilitySettings)
-                    .buttonStyle(TKButtonStyle(kind: .primary))
-            }
-            .padding(12)
-        }
-    }
-
-    private var pairingBanner: some View {
-        TKGroup(border: Theme.warning) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(t.pairingNeeded)
-                    .font(.system(size: 12, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { pairingButton; pairingHint }
-                    VStack(alignment: .leading, spacing: 6) { pairingButton; pairingHint }
-                }
-            }
-            .padding(12)
-        }
-    }
-
-    private var pairingButton: some View {
-        Button(t.setUpPairing) { actions.setSheet(.pairing) }
-            .buttonStyle(TKButtonStyle(kind: .primary))
-    }
-
-    private var pairingHint: some View {
-        Text(t.pairingNeededHint).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-    }
-
-    private var problemBanner: some View {
-        TKGroup(border: Theme.warning) {
-            VStack(alignment: .leading, spacing: 4) {
-                if !state.midiPortReady {
-                    Text(t.midiPortFailed)
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                ForEach(state.problems.filter { $0 != .midiPort }, id: \.self) { p in
-                    Text(t.problem(p)).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
-        }
-    }
-
-    // MARK: Peers
-
-    private var peersSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionLabel(t.nearbyTwinKeys)
-            TKGroup {
-                if state.peers.isEmpty {
-                    emptyState
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(state.peers.enumerated()), id: \.element.id) { index, peer in
-                            if index > 0 { Rectangle().fill(Theme.separator).frame(height: 1).padding(.leading, 30) }
-                            peerRow(peer)
-                        }
-                    }
-                }
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { ipButton; ipHint }
-                VStack(alignment: .leading, spacing: 4) { ipButton; ipHint }
-            }
-            .padding(.top, 4)
-        }
-    }
-
-    private var ipButton: some View {
-        Button(t.connectByIP) { actions.setSheet(.connectByIP) }
-            .buttonStyle(TKButtonStyle())
-    }
-
-    private var ipHint: some View {
-        Text(t.connectByIPHint).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Text(t.noPeersTitle).font(.system(size: Theme.body, weight: .semibold))
-            Text(state.localNetwork == .denied ? t.noPeersDenied : t.noPeersBody)
-                .font(.system(size: Theme.caption))
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(t.howToFix) { showingHelp = true }
-                .buttonStyle(TKButtonStyle())
-        }
-        .frame(maxWidth: .infinity)
-        .padding(16)
-    }
-
-    private func peerRow(_ peer: PeerInfo) -> some View {
-        let isLinked = state.linkedPeerID == peer.id
-        let mismatch = state.mismatchedPeers.contains(peer.id) && !isLinked
-        var detail = peer.isCompatible ? t.modes(peer) : t.incompatible
-        if let os = peer.osDisplayName { detail = os + "  ·  " + detail }    // a Windows PC (TwinKeys for Windows)
-        if mismatch { detail += "  ·  " + t.codeMismatch }
-        var dot = mismatch ? Theme.warning : Theme.idleDot
-        if isLinked {
-            switch state.link {
-            case let .connected(_, ms): detail += "  ·  " + state.latencyText(ms); dot = Theme.ok
-            case .connecting: detail += "  ·  " + t.connectingShort; dot = Theme.warning
-            case .notConnected: break
-            }
-        }
-        return HStack(spacing: 10) {
-            StatusDot(color: dot)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(peer.name).font(.system(size: Theme.body, weight: .medium)).lineLimit(1)
-                Text(detail).font(.system(size: Theme.caption))
-                    .foregroundStyle(mismatch ? Theme.warning : Theme.textSecondary).lineLimit(1)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            if isLinked {
-                Button(t.disconnect, action: actions.disconnect)
+        return Notice(title: t.setDiffTitle, lines: lines) {
+            if !d.rows.isEmpty {
+                Button(showingSetRows ? t.setDiffHide : t.setDiffDetails) { showingSetRows.toggle() }
                     .buttonStyle(TKButtonStyle())
-                    .accessibilityLabel(t.disconnectFrom(peer.name))
-                    .help(t.disconnectHelp)
-            } else {
-                Button(t.connect) { actions.connect(peer.id) }
-                    .buttonStyle(TKButtonStyle())
-                    .disabled(!peer.isCompatible || !state.isPaired)
-                    .accessibilityLabel(t.connectTo(peer.name))
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(isLinked ? Theme.selectedRow : Color.clear)
     }
+}
 
-    // MARK: Mode and keyboard
+/// Shown when an update has been downloaded, or one must be fetched by hand.
+struct UpdateBanner: View {
+    let state: ViewState
+    let actions: ViewActions
+    private var t: Strings { state.t }
 
-    private var modeSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionLabel(t.modeAndKeyboard)
-            TKGroup {
-                VStack(alignment: .leading, spacing: 0) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 20) {
-                            modeToggles
-                            Spacer(minLength: 8)
-                            keyCaptureToggle
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 20) { modeToggles }
-                            keyCaptureToggle
-                        }
-                    }
-                    .frame(minHeight: Theme.controlHeight)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    Rectangle().fill(Theme.separator).frame(height: 1).padding(.leading, 14)
-                    cueKeyLine
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+    var body: some View {
+        switch state.update {
+        case let .ready(v):
+            Notice(title: t.updateReady(v), lines: [NoticeLine(text: t.updateReadyDetail)], warning: false) {
+                if state.canRestartForUpdate {
+                    Button(t.restartNow, action: actions.restartForUpdate).buttonStyle(TKButtonStyle())
+                        .help(t.restartNowHelp)
                 }
             }
-        }
-    }
-
-    private var cueKeyLine: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(t.cueKeysTitle).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-            if state.cueKeys.isEmpty {
-                Text(t.cueKeysNone).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-            } else {
-                HStack(spacing: 6) {
-                    // Many keys (A–Z, 0–9…): show the first ones and a count.
-                    ForEach(Array(state.cueKeys.prefix(10))) { k in
-                        Text(k.label)
-                            .font(.system(size: Theme.caption, weight: .semibold))
-                            .padding(.horizontal, 6).frame(minHeight: 20)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.windowBackground))
-                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.buttonBorder, lineWidth: 1))
-                            .help(k.memo.isEmpty ? noteName(k.note) : k.memo)
-                    }
-                    if state.cueKeys.count > 10 {
-                        Text("+\(state.cueKeys.count - 10)").font(.system(size: Theme.caption, weight: .semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    Text(t.cueKeysChange).font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1).padding(.leading, 6)
-                }
+        case let .manual(v, reason):
+            Notice(title: t.updateManual(v), lines: [NoticeLine(text: t.updateManualDetail(reason))], warning: false) {
+                Button(t.openReleasePage, action: actions.openReleasePage).buttonStyle(TKButtonStyle())
             }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var modeToggles: some View {
-        Toggle(t.sendMyKeys, isOn: Binding(get: { state.sendKeys }, set: actions.setSendKeys))
-            .toggleStyle(.checkbox)
-            .fixedSize()
-            .accessibilityHint(t.sendMyKeysHint)
-        Toggle(t.receiveNotes, isOn: Binding(get: { state.receiveNotes }, set: actions.setReceiveNotes))
-            .toggleStyle(.checkbox)
-            .fixedSize()
-            .accessibilityHint(t.receiveNotesHint)
-    }
-
-    private var keyCaptureToggle: some View {
-        Toggle(isOn: Binding(get: { state.keyCapture }, set: actions.setKeyCapture)) {
-            Text(keyCaptureText)
-                .font(.system(size: Theme.caption, weight: .semibold))
-                .foregroundStyle(state.keyCaptureActive && !state.secureInput ? Theme.ok : Theme.textSecondary)
-        }
-        .toggleStyle(.checkbox)
-        .fixedSize()
-        .help(t.keyCaptureHelp)
-        .accessibilityLabel(t.keyCapture)
-        .accessibilityValue(keyCaptureValue)
-    }
-
-    /// Short value for VoiceOver (the label already says "Key capture").
-    private var keyCaptureValue: String {
-        if !state.keyCapture { return t.valueOff }
-        if state.secureInput && state.keyCaptureActive { return t.valuePaused }
-        if !state.sendKeys { return t.valueNotSending }
-        if state.inputMonitoring != .granted { return t.valueNeedsPermission }
-        return t.valueOn
-    }
-
-    private var keyCaptureText: String {
-        if !state.keyCapture { return t.keyCaptureOff }
-        if state.secureInput && state.keyCaptureActive { return t.keyCapturePaused }
-        if !state.sendKeys { return t.keyCaptureNotSending }
-        if state.inputMonitoring != .granted { return t.keyCaptureNeedsPermission }
-        return t.keyCaptureOn
-    }
-
-    // MARK: Permissions row
-
-    private var permissionRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 24) { permissionItems }
-            VStack(alignment: .leading, spacing: 6) { permissionItems }
-        }
-        .padding(.leading, 4)
-    }
-
-    @ViewBuilder private var permissionItems: some View {
-        let im: (Color, String) = {
-            switch state.inputMonitoring {
-            case .granted: return (Theme.ok, t.inputMonitoringAllowed)
-            case .denied: return (Theme.warning, t.inputMonitoringNotAllowed)
-            case .unknown: return (Theme.idleDot, t.inputMonitoringChecking)
-            }
-        }()
-        let ln: (Color, String) = {
-            switch state.localNetwork {
-            case .peersVisible: return (Theme.ok, t.localNetworkVisible)
-            case .searching: return (Theme.idleDot, t.localNetworkSearching)
-            case .denied: return (Theme.warning, t.localNetworkNotAllowed)
-            }
-        }()
-        HStack(spacing: 6) { StatusDot(color: im.0); Text(im.1) }
-            .font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-            .accessibilityElement(children: .combine)
-        HStack(spacing: 6) { StatusDot(color: ln.0); Text(ln.1) }
-            .font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-            .accessibilityElement(children: .combine)
-        if state.blockCueKeys && !state.cueKeys.isEmpty && state.sendKeys {
-            HStack(spacing: 6) {
-                StatusDot(color: state.accessibility == .granted ? Theme.ok : Theme.warning)
-                Text(state.accessibility == .granted ? t.accessibilityAllowed : t.accessibilityNotAllowed)
-            }
-            .font(.system(size: Theme.caption)).foregroundStyle(Theme.textSecondary)
-            .accessibilityElement(children: .combine)
+        default:
+            EmptyView()
         }
     }
 }

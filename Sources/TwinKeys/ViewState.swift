@@ -62,9 +62,18 @@ struct ViewState: Equatable {
     /// 2.3: this Mac made itself the main; the other Mac (receiving only) has not answered for 3 s.
     var claimsMain = false
     var mainLost = false
+    /// Seconds since the linked Mac was last heard, once it has been silent for 3 s (either role).
+    var peerLostSeconds: Int?
+    /// The linked Mac is in `peers` as it advertises itself (false: its entry is only a placeholder,
+    /// so its role is not known).
+    var linkedPeerListed = true
+    /// The Mac connected to last time (for the list before connecting).
+    var lastPeerID: String?
     /// 2.1: the other Mac's Live answers (nil: not linked or not told), and how its set differs.
     var backupLiveConnected: Bool?
     var setDiff: SetDiff?
+    /// The two sets were compared and are the same.
+    var setsMatch = false
     var bridgeInstalled = false
     var approvedDevices: [ApprovedDevice] = []
     var remoteClients = 0
@@ -154,88 +163,6 @@ struct ViewState: Equatable {
         guard let ms else { return t.measuring }
         return ms < 1 ? "<1 ms" : "\(Int(ms.rounded())) ms"
     }
-
-    // MARK: Connection row (docs/design-links.md)
-
-    /// The row under the header: the other Mac, the iPhones and their Apple Watch.
-    var linkChips: [LinkChip] {
-        var chips = [macChip]
-        if let p = phoneChip { chips.append(p) }
-        if let w = watchChip { chips.append(w) }
-        if let d = deskChip { chips.append(d) }
-        return chips
-    }
-
-    private var macChip: LinkChip {
-        switch link {
-        case let .connected(name, ms):
-            let live = backupLiveConnected.map { $0 ? t.linkLiveOK : t.linkLiveNo }
-            let detail = [live, latencyText(ms)].compactMap { $0 }.joined(separator: " · ")
-            return LinkChip(kind: .mac, title: name, detail: detail, tone: backupLiveConnected == false ? .warning : .ok)
-        case let .connecting(name, _):
-            return LinkChip(kind: .mac, title: name, detail: t.connectingShort, tone: .warning)
-        case .notConnected:
-            return LinkChip(kind: .mac, title: t.linkOtherMac, detail: t.notConnected, tone: .idle)
-        }
-    }
-
-    /// The backup (receiving) Mac shows the main Mac's iPhones when it has none of its own.
-    private var mainMacPhones: RemoteSummary? {
-        guard remoteClients == 0, !sendKeys, let p = peerRemote, p.phones > 0 else { return nil }
-        return p
-    }
-
-    private var phoneChip: LinkChip? {
-        if remoteClients > 0 {
-            return LinkChip(kind: .phone, title: t.linkPhones(remoteClients), detail: "TwinKeys Remote", tone: .ok)
-        }
-        if let p = mainMacPhones {
-            return LinkChip(kind: .phone, title: t.linkPhonesOnMain(p.phones), detail: "TwinKeys Remote", tone: .ok)
-        }
-        // Remote access off (or no pairing code, so nothing can connect): no iPhone chip at all.
-        guard remoteEnabled, isPaired else { return nil }
-        return LinkChip(kind: .phone, title: t.linkNoPhone, detail: t.linkAccepting, tone: .idle)
-    }
-
-    private var watchChip: LinkChip? {
-        let level = remoteClients > 0 ? remoteWatch : (mainMacPhones?.watch ?? .absent)
-        switch level {
-        case .absent: return nil
-        case .reachable: return LinkChip(kind: .watch, title: "Apple Watch", detail: t.linkViaPhone, tone: .ok)
-        case .notReachable: return LinkChip(kind: .watch, title: "Apple Watch", detail: t.linkWatchNotReachable, tone: .warning)
-        }
-    }
-
-    /// 2.4: the console, while the feature is on (both Macs connect to it).
-    private var deskChip: LinkChip? {
-        let d = deskSettings
-        guard d.enabled else { return nil }
-        let m = d.model.shortName
-        func chip(_ connected: Bool, _ detail: String, _ tone: LinkChip.Tone) -> LinkChip {
-            LinkChip(kind: .desk, title: t.deskChipTitle(m, connected: connected), detail: detail, tone: tone)
-        }
-        guard let snap = desk else { return chip(false, t.deskChipNotConnected, .warning) }
-        switch snap.status {
-        case .reading: return chip(true, t.deskChipReading, .ok)
-        case let .fixedLevels(unconfirmed): return chip(!unconfirmed, t.deskChipFixed, .warning)
-        case .stale: return chip(true, t.deskChipStale, .warning)
-        case .checking: return chip(true, t.deskChipChecking, .idle)
-        case .connecting: return chip(false, t.deskChipChecking, .idle)
-        case .cannotRead: return chip(true, t.deskChipCannotMove, .warning)
-        case .notReachable: return chip(false, t.deskChipNotConnected, .warning)
-        }
-    }
-}
-
-/// One item of the connection row.
-struct LinkChip: Equatable, Identifiable {
-    enum Kind { case mac, phone, watch, desk }
-    enum Tone { case ok, warning, idle }
-    var kind: Kind
-    var title: String
-    var detail: String
-    var tone: Tone
-    var id: Kind { kind }
 }
 
 /// What the window can ask the app to do.

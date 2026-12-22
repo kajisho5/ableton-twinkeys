@@ -7,11 +7,11 @@ extension Strings {
     // MARK: Settings > Console (Yamaha)
     var deskSection: String { s("Console (Yamaha)", "卓（Yamaha）") }
     var deskSubtitle: String {
-        s("Both Macs connect to the console. Only the Mac that has not stopped moves it.",
-          "両方の Mac が卓につながります。動かすのは、止まっていない側の Mac だけです")
+        s("When the main stops, the other Mac raises the console’s faders. Both Macs connect to the console; only the one that has not stopped moves it.",
+          "メインが止まったとき、もう1台の Mac が卓のフェーダーを上げます。両方の Mac が卓につながり、動かすのは止まっていない側だけです。")
     }
-    var deskModel: String { s("Console model", "卓の機種") }
-    var deskAddress: String { s("Console IP address", "卓の IP アドレス") }
+    var deskModel: String { s("Model", "機種") }
+    var deskAddress: String { s("IP address", "IP アドレス") }
     var deskCheck: String { s("Check Connection", "接続を確かめる") }
     var deskPortNote: String {
         s("TCP 49280 (the console’s “For Mixer Control” IP)", "TCP 49280（卓の「For Mixer Control」の IP）")
@@ -53,18 +53,24 @@ extension Strings {
     // Channel table
     var deskMapping: String { s("Channel assignment", "チャンネルの割り当て") }
     var deskColumnKind: String { s("Type", "種類") }
-    func deskColumnMac(_ name: String) -> String { s("\(name) Ch", "\(name) の Ch") }
-    var deskColumnLevel: String { s("Level now", "いまの高さ") }
+    var deskColumnMain: String { s("Main Ch", "メインの Ch") }
+    var deskColumnBackup: String { s("Backup Ch", "バックアップの Ch") }
+    /// The level read is more than 2 s old.
+    var deskLevelOld: String { s("old", "前の値") }
+    var deskRemove: String { s("Remove", "消す") }
+    var deskBothConnected: String { s("Both Macs are connected", "2台ともつながっています") }
+    var deskColumnLevel: String { s("Level now", "今の高さ") }
     var deskColumnFixed: String { s("Set level", "決めた高さ") }
     var deskKindInput: String { s("Input", "入力") }
     var deskKindStereo: String { "ST IN" }
     var deskNamePlaceholder: String { s("Name", "名前") }
-    var deskAddRow: String { s("+ Add Row", "＋ 行を足す") }
+    var deskAddRow: String { s("Add Row", "行を足す") }
     var deskRowHint: String {
         s("Numbers as on the console (from 1). These settings are copied to the other Mac automatically.",
-          "番号は卓の画面と同じ（1 から）。この設定は、もう片方の Mac にも自動で写ります")
+          "番号は卓の画面と同じです（1 から）。もう1台の Mac にも写ります。")
     }
-    var deskRemoveRow: String { s("Remove row", "行を消す") }
+    func deskRemoveRow(_ row: Int) -> String { s("Remove row \(row)", "\(row) 行目を消す") }
+    func deskNameFor(_ row: Int) -> String { s("Name, row \(row)", "\(row) 行目の名前") }
     func deskMacChannel(_ name: String, row: Int) -> String { s("Channel on \(name), row \(row)", "\(row) 行目の \(name) の Ch") }
     func deskFixedLevelFor(_ row: Int) -> String { s("Set level in dB, row \(row)", "\(row) 行目の決めた高さ（dB）") }
     func deskChannel(_ c: DeskChannel) -> String {
@@ -90,18 +96,18 @@ extension Strings {
     }
     var deskUseFixed: String { s("Raise to set levels (entered per row; 0 dB to begin with)", "決めた高さに上げる（行ごとに入れる。初期値 0 dB）") }
     var deskUseFixedNote: String {
-        s("When levels cannot be read, the connection line says in yellow “Levels cannot be read: raises to the set levels”",
-          "読めないときは、接続の行に黄色で「高さは読めません：決めた高さに上げます」")
+        s("When levels cannot be read, the connection line says “Levels cannot be read: raises to the set levels”",
+          "読めないときは、接続の行に「高さは読めません：決めた高さに上げます」")
     }
 
     // When switching
-    var deskWhenSwitching: String { s("When switching", "切り替えるとき") }
-    var deskTriggerConfirm: String { s("After confirming (recommended)", "確認してから（おすすめ）") }
+    var deskWhenSwitching: String { s("How to switch", "切り替え方") }
+    var deskTriggerConfirm: String { s("After confirming", "確認してから") }
     var deskTriggerConfirmDetail: String {
-        s("Switches the console together with “Make This Mac the Main”", "「この Mac をメインにする」と一緒に、卓も切り替える")
+        s("Moves with “Make This Mac the Main” (recommended)", "「この Mac をメインにする」を押したときに動かします（おすすめ）")
     }
-    var deskTriggerAuto: String { s("Automatically (when the main Mac has not answered for 3 s)", "自動（メインが 3 秒応答しないとき）") }
-    var deskTriggerAutoDetail: String { s("May also move when the network drops for a moment", "回線が一瞬切れただけでも動くおそれがあります") }
+    var deskTriggerAuto: String { s("Automatically", "自動") }
+    var deskTriggerAutoDetail: String { s("Moves when the main has not answered for 3 s. It may also move when the network drops for a moment.", "メインが3秒応答しないときに動かします。回線が一瞬切れただけでも動くおそれがあります。") }
     var deskAutoAlertTitle: String { s("Switch the console automatically?", "卓を自動で切り替えますか？") }
     var deskAutoAlertMessage: String {
         s("When the main Mac has not answered for 3 seconds, TwinKeys moves the console’s faders without asking. It may also move when the network drops for a moment.\n\nIt never moves the console when it is not connected or the levels read are old. The Macs themselves still switch only with “Make This Mac the Main” (or from an iPhone).",
@@ -185,10 +191,7 @@ extension Strings {
     }
     var deskRestoreConfirm: String { s("Restore", "元に戻す") }
 
-    // MARK: Connection row
-    func deskChipTitle(_ model: String, connected: Bool) -> String {
-        s("Console \(model)", "卓 \(model)") + (connected ? " ✓" : "")
-    }
+    // MARK: Main table
     var deskChipReading: String { s("Reading levels", "高さを読めています") }
     var deskChipFixed: String { s("Raises to set levels", "決めた高さに上げます") }
     var deskChipNotConnected: String { s("Not connected", "つながっていません") }
