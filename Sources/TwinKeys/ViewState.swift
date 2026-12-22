@@ -161,7 +161,8 @@ struct ViewState: Equatable {
 
     func latencyText(_ ms: Double?) -> String {
         guard let ms else { return t.measuring }
-        return ms < 1 ? "<1 ms" : "\(Int(ms.rounded())) ms"
+        // No line break between the number and its unit.
+        return ms < 1 ? "<1\u{A0}ms" : "\(Int(ms.rounded()))\u{A0}ms"
     }
 }
 

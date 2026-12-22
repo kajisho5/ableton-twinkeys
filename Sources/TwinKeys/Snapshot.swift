@@ -204,6 +204,11 @@ enum Snapshot {
         switched.claimsMain = true
         switched.link = .connecting(name: "Main Stage Mac", attempt: 3)
         switched.linkedPeerID = "m"
+        // Nothing is heard from the other Mac.
+        switched.peerLostSeconds = 20
+        switched.backupLiveConnected = nil
+        switched.peerDesk = nil
+        switched.peerRemote = nil
         let done = DeskMoveSummary(kind: .takeover, fade: 0.5, running: false, path: .rcp, readLevels: true, rows: 4, check: .ok)
         switched.desk = DeskSnapshot(model: .ql5, status: .reading, readiness: .notReady(.alreadyMoved), levels: before,
                                      fresh: Set(before.keys), move: done, canRestore: true, needsLink: true)

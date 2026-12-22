@@ -116,10 +116,11 @@ extension ViewState {
 
     /// The other Mac's role, system and delay. Its role is what it advertises on the network.
     var peerRole: String {
-        if peerIsSilent { return sendKeys ? t.noAnswerWord : t.roleMainSilent }
+        if peerIsSilent { return claimsMain ? t.roleFormerMainSilent : sendKeys ? t.noAnswerWord : t.roleMainSilent }
         var parts: [String] = []
         let p = peers.first { $0.id == linkedPeerID }
-        if linkedPeerListed, let p { parts.append(t.role(sends: p.sends, receives: p.receives)) } else { parts.append(t.roleUnknown) }
+        // What it last advertised ("main") is out of date once this Mac took over.
+        if claimsMain && !isLinked { parts.append(t.roleFormerMain) } else if linkedPeerListed, let p { parts.append(t.role(sends: p.sends, receives: p.receives)) } else { parts.append(t.roleUnknown) }
         if let os = p?.osDisplayName { parts.append(os) }
         switch link {
         case let .connected(_, ms): parts.append(t.delay(latencyText(ms)))

@@ -26,6 +26,9 @@ extension Strings {
     var thisMac: String { s("This Mac", "この Mac") }
     var roleMain: String { s("Main", "メイン") }
     var roleMainSilent: String { s("Main (no answer)", "メイン（応答なし）") }
+    /// The Mac this one took over from, while it is away.
+    var roleFormerMain: String { s("Main before", "元のメイン") }
+    var roleFormerMainSilent: String { s("Main before (no answer)", "元のメイン（応答なし）") }
     var noAnswerWord: String { s("No answer", "応答なし") }
     var roleUnknown: String { s("Role unknown", "役割は不明") }
     func role(sends: Bool, receives: Bool) -> String {
@@ -36,7 +39,7 @@ extension Strings {
         case (false, false): return s("Sending and receiving off", "送信も受信もオフ")
         }
     }
-    func delay(_ ms: String) -> String { s("delay \(ms)", "遅延 \(ms)") }
+    func delay(_ ms: String) -> String { s("delay\u{A0}\(ms)", "遅延\u{A0}\(ms)") }
 
     // MARK: Rows
     var unknown: String { s("Unknown", "不明") }
