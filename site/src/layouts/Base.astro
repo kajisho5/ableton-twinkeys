@@ -1,15 +1,18 @@
 ---
 import '../styles/global.css';
 import { t, url, pageUrl, REPO_URL, DOWNLOAD_URL, LICENSE_URL, type Lang, type PageKey } from '../lib/i18n';
+import { REMOTE_APP_ID } from '../lib/apps';
 
 interface Props {
   lang: Lang;
   page: PageKey;
   title: string;
   description?: string;
+  /** Data for search engines (JSON-LD). */
+  data?: object;
 }
 
-const { lang, page, title, description } = Astro.props;
+const { lang, page, title, description, data } = Astro.props;
 const s = t[lang];
 const other = s.switchLang;
 const canonical = new URL(pageUrl(lang, page), Astro.site);
@@ -34,6 +37,8 @@ const nav = [
     <link rel="alternate" hreflang="x-default" href={alternates[0].href} />
     <link rel="icon" type="image/png" sizes="32x32" href={url('favicon-32.png')} />
     <link rel="apple-touch-icon" href={url('apple-touch-icon.png')} />
+    {/* Safari on iPhone and iPad shows an App Store banner for TwinKeys Remote. */}
+    <meta name="apple-itunes-app" content={`app-id=${REMOTE_APP_ID}`} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description ?? s.siteDescription} />
@@ -47,6 +52,7 @@ const nav = [
     <meta name="twitter:description" content={description ?? s.siteDescription} />
     <meta name="twitter:image" content={new URL(url(lang === 'ja' ? 'images/og-ja.png' : 'images/og-en.png'), Astro.site).href} />
     <meta property="og:locale" content={lang === 'ja' ? 'ja_JP' : 'en_US'} />
+    {data && <script is:inline type="application/ld+json" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />}
   </head>
   <body>
     <a class="skip" href="#main">{s.skip}</a>
