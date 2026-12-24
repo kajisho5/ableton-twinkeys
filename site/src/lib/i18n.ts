@@ -20,6 +20,7 @@ const PATHS: Record<PageKey, string> = {
   privacy: 'privacy/',
   support: 'support/',
 };
+export const PAGES = Object.keys(PATHS) as PageKey[];
 
 export function pageUrl(lang: Lang, page: PageKey): string {
   return url((lang === 'ja' ? 'ja/' : '') + PATHS[page]);

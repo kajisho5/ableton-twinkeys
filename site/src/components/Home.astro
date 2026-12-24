@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
-import { t, url, pageUrl, DOWNLOAD_URL, type Lang } from '../lib/i18n';
+import { t, url, pageUrl, DOWNLOAD_URL, LICENSE_URL, type Lang } from '../lib/i18n';
+import { appsData, remoteStoreUrl } from '../lib/apps';
 import { latestVersion } from '../lib/releases';
 import RemoteDemo from './RemoteDemo.astro';
 
@@ -11,8 +12,19 @@ const { lang } = Astro.props;
 const s = t[lang];
 const version = await latestVersion();
 const suffix = lang === 'ja' ? '-ja' : '';
+const abs = (path: string) => new URL(path, Astro.site).href;
+const data = appsData({
+  lang,
+  page: abs(pageUrl(lang, 'home')),
+  file: (path) => abs(url(path)),
+  version,
+  downloadUrl: DOWNLOAD_URL,
+  licenseUrl: LICENSE_URL,
+  macDescription: s.siteDescription,
+  remoteDescription: s.remoteLead,
+});
 ---
-<Base lang={lang} page="home" title={s.homeTitle}>
+<Base lang={lang} page="home" title={s.homeTitle} data={data}>
   <section class="hero">
     <div class="wrap hero-inner">
       <div class="hero-copy">
@@ -91,7 +103,7 @@ const suffix = lang === 'ja' ? '-ja' : '';
           {s.remotePoints.map((p) => <li>{p}</li>)}
         </ul>
         <p class="remote-status">{s.remoteStatus}</p>
-        <p><a class="btn btn-primary" href={lang === 'ja' ? 'https://apps.apple.com/jp/app/twinkeys-remote/id6832469018' : 'https://apps.apple.com/app/twinkeys-remote/id6832469018'}>{s.remoteStore}</a></p>
+        <p><a class="btn btn-primary" href={remoteStoreUrl(lang)}>{s.remoteStore}</a></p>
         <p class="remote-needs">{s.remoteNeeds}</p>
         <p class="remote-more"><a href={pageUrl(lang, 'guide')}>{s.remoteMore}</a></p>
       </div>
