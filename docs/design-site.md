@@ -1,8 +1,8 @@
-# 紹介サイト（GitHub Pages）— 設計書
+# 紹介サイト— 設計書
 
 - 状態：**承認済み（2026-11-09）・実装済み（1.0.0）**
 - 作成日：2026-11-09
-- 公開先：`https://kajisho5.github.io/ableton-twinkeys/`（リポジトリ名を `twinkeys` に変えた場合は `…/twinkeys/`）
+- 公開先：`https://twinkeys.seventh-well.com/`（2026-12-25 に GitHub Pages から移した。前の `https://kajisho5.github.io/ableton-twinkeys/` は `site/scripts/moved.mjs` のページが同じページへ移す）
 
 ## 1. 目的
 
@@ -58,7 +58,7 @@ TwinKeys を知らない人が、次の3つを1ページで分かるようにす
 ## 5. 作るもの
 
 - `site/`：Astro のプロジェクト（ページ、部品、CSS）
-- `.github/workflows/pages.yml`：`main` の `site/`・`docs/help/`・`release-notes/` が変わったら自動で組み立てて公開する
+- `.github/workflows/deploy-site.yml`：`main` の `site/`・`docs/help/`・`release-notes/` などが変わったら自動で組み立てて公開する（`pages.yml` は前のアドレスの転送ページ用で、手動で動かす）
 - **最初に一度だけ、あなたの操作が必要：** リポジトリの設定で Pages の公開元を「GitHub Actions」にする（手順は公開時にお伝えします）
 
 ## 6. 確認していただきたいこと

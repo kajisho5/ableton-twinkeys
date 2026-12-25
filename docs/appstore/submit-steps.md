@@ -79,9 +79,9 @@ python3 scripts/asc_appstore.py --dry-run --watch-dir <CI の ios-screenshots �
 
 App Store には、次の URL を書きます。審査の前に、iPhone の Safari で**全部開ける**ことを確かめてください（開かない URL があると断られます。ガイドライン 2.1）。
 
-- プライバシーポリシー：<https://kajisho5.github.io/ableton-twinkeys/privacy/>（日本語 <https://kajisho5.github.io/ableton-twinkeys/ja/privacy/>）
-- サポート：<https://kajisho5.github.io/ableton-twinkeys/support/>（日本語 <https://kajisho5.github.io/ableton-twinkeys/ja/support/>）
-- マーケティング（サイトのトップ）：<https://kajisho5.github.io/ableton-twinkeys/>
+- プライバシーポリシー：<https://twinkeys.seventh-well.com/privacy/>（日本語 <https://twinkeys.seventh-well.com/ja/privacy/>）
+- サポート：<https://twinkeys.seventh-well.com/support/>（日本語 <https://twinkeys.seventh-well.com/ja/support/>）
+- マーケティング（サイトのトップ）：<https://twinkeys.seventh-well.com/>
 
 ページのもとは `docs/privacy/`、`docs/support/` と `site/` にあります。GitHub の main に入ると、GitHub Actions の「Pages」が自動で公開します。
 
@@ -174,8 +174,8 @@ GitHub で `docs/appstore/metadata-ja.md` と `metadata-en.md` を開いてお�
 **自動ではできません**（App Store Connect API に、この答えを入れる方法がありません）。1 のプライバシーポリシー URL は、自動化（A）を使ったときは入っています。
 
 1. 「Privacy Policy（プライバシーポリシー）」の「Edit」を押し、URL を入れて「Save」。言語ごとに入れられます。
-   - English (U.S.)：`https://kajisho5.github.io/ableton-twinkeys/privacy/`
-   - 日本語：`https://kajisho5.github.io/ableton-twinkeys/ja/privacy/`
+   - English (U.S.)：`https://twinkeys.seventh-well.com/privacy/`
+   - 日本語：`https://twinkeys.seventh-well.com/ja/privacy/`
    - 「User Privacy Choices URL」は空のままでかまいません。
 2. 右の「**Get Started（始める）**」を押します。
 3. 「**No, we do not collect data from this app**（いいえ、このアプリからデータを収集していません）」を選び、「Save」。
@@ -280,7 +280,7 @@ Setup (about 10 minutes):
 
 Screens: Session (clip grid: launch clips and scenes), Mixer (volume, pan, mute, solo, sends), Cues (the Mac's cue keys), GO (launches the scene selected in Live and selects the next one), Settings (show lock and what it stops, 0 dB fader cap, privacy policy and support links).
 Apple Watch app: GO, choose scene and All Notes Off. It talks only to the iPhone app (WatchConnectivity), never to the Macs.
-Full guide: https://kajisho5.github.io/ableton-twinkeys/guide/#controlling-live-from-an-iphone-or-ipad-twinkeys-remote
+Full guide: https://twinkeys.seventh-well.com/guide/#controlling-live-from-an-iphone-or-ipad-twinkeys-remote
 
 Network and privacy: the app connects only to TwinKeys on the user's own Macs (Bonjour service _twinkeys-remote._tcp, then TCP). It does not connect to the internet and collects no data. The connection is encrypted with Apple CryptoKit.
 

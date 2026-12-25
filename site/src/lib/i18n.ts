@@ -4,7 +4,7 @@ export const REPO_URL = 'https://github.com/kajisho5/ableton-twinkeys';
 export const DOWNLOAD_URL = `${REPO_URL}/releases/latest`;
 export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
-/** Joins a site-relative path onto the configured base, e.g. url('ja/') -> /ableton-twinkeys/ja/ */
+/** Joins a site-relative path onto the configured base, e.g. url('ja/') -> /ja/ */
 export function url(path = ''): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const clean = path.replace(/^\//, '');

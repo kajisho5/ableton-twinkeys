@@ -727,7 +727,7 @@ struct SettingsPane: View {
     }
 
     private static func site(_ path: String) -> URL {
-        URL(string: "https://kajisho5.github.io/ableton-twinkeys/" + path)!
+        URL(string: "https://twinkeys.seventh-well.com/" + path)!
     }
 
     private func lockToggle(_ part: LockScope, _ title: String, note: String? = nil) -> some View {

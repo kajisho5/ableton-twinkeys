@@ -1,6 +1,6 @@
 # プライバシーポリシー
 
-最終更新日：2026年11月14日
+最終更新日：2026年12月25日
 
 このポリシーは、Shogo Kajiyama / SEVENTHWELL が作っている **TwinKeys Remote**（iPhone・iPad アプリ）と **TwinKeys**（Mac アプリ・Windows アプリ）についてのものです。
 
@@ -52,7 +52,7 @@
 
 ## このウェブサイトについて
 
-このサイトは GitHub Pages で公開しています。クッキー、アクセス解析、広告は使っていません。GitHub が安全のために訪問者の IP アドレスを記録することがあります（上の GitHub の声明を見てください）。
+このサイト（twinkeys.seventh-well.com）は、Cloudflare, Inc. のサービスで公開しています。クッキー、アクセス解析、広告は使っていません。ページを届けるためと安全のために、Cloudflare が訪問者の IP アドレスを扱います（[Cloudflare のプライバシーポリシー](https://www.cloudflare.com/ja-jp/privacypolicy/)）。GitHub Pages にある前のアドレスは、このサイトへ移すだけのページです。GitHub が安全のために IP アドレスを記録することがあります（上の GitHub の声明を見てください）。
 
 ## 子どもについて
 

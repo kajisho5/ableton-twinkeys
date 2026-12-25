@@ -129,8 +129,8 @@ Windows の PC がなくても、iPhone の Safari だけで進められるよ�
 | 欄 | 入れるもの | 印 |
 |---|---|---|
 | Category（カテゴリ）【必須】 | Music（音楽）【推測：一番近い】。なければ Utilities & tools | 【推測】 |
-| **Privacy policy URL**（プライバシーポリシー）【必須】 | 英語：https://kajisho5.github.io/ableton-twinkeys/privacy/ （日本語：https://kajisho5.github.io/ableton-twinkeys/ja/privacy/ ） | 【事実】どちらも開けることを確かめた（HTTP 200）。WinUI 3 のような「デスクトップのアプリ」は、個人情報を集めなくても必須【事実】https://learn.microsoft.com/windows/apps/publish/store-readiness-checklist |
-| Website | https://kajisho5.github.io/ableton-twinkeys/ | — |
+| **Privacy policy URL**（プライバシーポリシー）【必須】 | 英語：https://twinkeys.seventh-well.com/privacy/ （日本語：https://twinkeys.seventh-well.com/ja/privacy/ ） | 【事実】どちらも開けることを確かめた（HTTP 200）。WinUI 3 のような「デスクトップのアプリ」は、個人情報を集めなくても必須【事実】https://learn.microsoft.com/windows/apps/publish/store-readiness-checklist |
+| Website | https://twinkeys.seventh-well.com/ | — |
 | Support contact info | https://github.com/kajisho5/ableton-twinkeys/issues | — |
 
 > **注意**：今のプライバシーポリシーは、iPhone 版と Mac 版のことだけを書いていて、**Windows 版のことはまだ書いていません**【事実】（`docs/privacy/ja.md`、`en.md`）。審査に出す前に、Windows 版の項目（設定とログは PC の中だけ、合言葉は Windows の暗号化で保存、通信は同じネットワークの中だけ）を足すのがよいです【推測：審査で聞かれる可能性がある】。Claude に「プライバシーポリシーに Windows 版を足して」と頼めます。

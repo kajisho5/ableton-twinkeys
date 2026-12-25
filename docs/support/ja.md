@@ -17,7 +17,7 @@ TwinKeys Remote だけでは何もできません。Mac で TwinKeys が動い�
 3. iPhone で Mac と同じ合言葉を入れて「保存」を押し、ローカルネットワークの利用を「許可」して、メインの Mac の「接続」を押します。
 4. iPhone と Mac に同じ4桁の番号が出ているのを確かめて、Mac で「許可」を押します。
 
-くわしい手順：[iPhone・iPad から Live を操作する](https://kajisho5.github.io/ableton-twinkeys/ja/guide/#iphoneipad-から-live-を操作するtwinkeys-remote)
+くわしい手順：[iPhone・iPad から Live を操作する](https://twinkeys.seventh-well.com/ja/guide/#iphoneipad-から-live-を操作するtwinkeys-remote)
 
 ## よくある困りごと
 
@@ -36,7 +36,7 @@ TwinKeys Remote だけでは何もできません。Mac で TwinKeys が動い�
 **上の帯にバックアップの「Live ✗ 応答なし」と出る**
 - バックアップの Mac で、Live が開いているか、TwinKeysBridge が選ばれているかを確かめます。
 
-ほかの困りごと：[困ったとき](https://kajisho5.github.io/ableton-twinkeys/ja/guide/#困ったとき)
+ほかの困りごと：[困ったとき](https://twinkeys.seventh-well.com/ja/guide/#困ったとき)
 
 ## 問い合わせ
 
@@ -51,7 +51,7 @@ issue は誰でも読めます。**合言葉は書かないでください。** 
 
 ## プライバシー
 
-TwinKeys Remote は、データを一切集めません。通信の相手は、手元のネットワークにあるあなたの Mac の TwinKeys だけです。くわしくは[プライバシーポリシー](https://kajisho5.github.io/ableton-twinkeys/ja/privacy/)を見てください。
+TwinKeys Remote は、データを一切集めません。通信の相手は、手元のネットワークにあるあなたの Mac の TwinKeys だけです。くわしくは[プライバシーポリシー](https://twinkeys.seventh-well.com/ja/privacy/)を見てください。
 
 ## 制作
 
