@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: November 14, 2026
+Last updated: December 25, 2026
 
 This policy covers **TwinKeys Remote** (the iPhone and iPad app) and **TwinKeys** (the Mac and Windows apps), made by Shogo Kajiyama / SEVENTHWELL.
 
@@ -52,7 +52,7 @@ Nothing. We do not run any server for these apps and we receive no data from the
 
 ## This website
 
-This website is hosted on GitHub Pages. It uses no cookies, no analytics and no advertising. GitHub may log visitors' IP addresses for security; see the GitHub Privacy Statement linked above.
+This website (twinkeys.seventh-well.com) runs on a service of Cloudflare, Inc. It uses no cookies, no analytics and no advertising. Cloudflare handles visitors' IP addresses to deliver the pages and for security; see the [Cloudflare Privacy Policy](https://www.cloudflare.com/privacypolicy/). The previous address, on GitHub Pages, only sends you here; GitHub may log IP addresses for security (see the GitHub Privacy Statement linked above).
 
 ## Children
 

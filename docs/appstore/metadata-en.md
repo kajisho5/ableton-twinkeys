@@ -101,19 +101,19 @@ cue,show,theater,theatre,sound,playback,backup,clip,scene,mixer,stage,concert,op
 ## 6. サポート URL（Support URL）
 
 ```text
-https://kajisho5.github.io/ableton-twinkeys/support/
+https://twinkeys.seventh-well.com/support/
 ```
 
 ## 7. マーケティング URL（Marketing URL、なくてもよい）
 
 ```text
-https://kajisho5.github.io/ableton-twinkeys/
+https://twinkeys.seventh-well.com/
 ```
 
 ## 8. プライバシーポリシー URL（Privacy Policy URL）
 
 ```text
-https://kajisho5.github.io/ableton-twinkeys/privacy/
+https://twinkeys.seventh-well.com/privacy/
 ```
 
 ## 9. 著作権（Copyright）

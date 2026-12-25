@@ -231,7 +231,7 @@ jobs:
             echo "---"
             echo "Universal (Apple silicon / Intel), macOS 13 or later. Signed with a Developer ID and notarized by Apple: open the .dmg and drag TwinKeys to Applications."
             echo "**Unofficial third-party tool.** Not made or endorsed by Ableton. Made by Shogo Kajiyama / SEVENTHWELL. MIT License."
-            echo "Release notes for every version: https://kajisho5.github.io/ableton-twinkeys/releases/"
+            echo "Release notes for every version: https://twinkeys.seventh-well.com/releases/"
           } > notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.dmg --clobber --repo "$GITHUB_REPOSITORY"

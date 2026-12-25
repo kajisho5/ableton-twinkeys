@@ -1,0 +1,14 @@
+// The TwinKeys website: files only, nothing runs on the server.
+// Published at https://twinkeys.seventh-well.com/ . Keys and permissions: kajisho5/tower, projects/ableton-twinkeys.toml
+{
+  "name": "twinkeys-site",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "twinkeys.seventh-well.com/*", "zone_name": "seventh-well.com" }],
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

@@ -114,19 +114,19 @@ TwinKeys は非公式のツールです。Ableton 社が作ったり、認めた
 ## 6. サポート URL（Support URL）
 
 ```text
-https://kajisho5.github.io/ableton-twinkeys/ja/support/
+https://twinkeys.seventh-well.com/ja/support/
 ```
 
 ## 7. マーケティング URL（Marketing URL、なくてもよい）
 
 ```text
-https://kajisho5.github.io/ableton-twinkeys/ja/
+https://twinkeys.seventh-well.com/ja/
 ```
 
 ## 8. プライバシーポリシー URL（Privacy Policy URL）
 
 ```text
-https://kajisho5.github.io/ableton-twinkeys/ja/privacy/
+https://twinkeys.seventh-well.com/ja/privacy/
 ```
 
 サポートとプライバシーのページは、サイトの変更が GitHub の main に入って公開されてから開けるようになります。審査に出す前に、iPhone の Safari で3つの URL が開けるか確かめてください（開かない URL があると審査で断られます）。

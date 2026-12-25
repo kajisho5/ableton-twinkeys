@@ -17,7 +17,7 @@ TwinKeys Remote cannot do anything on its own: it needs TwinKeys running on your
 3. On the iPhone, type the same pairing code as on the Macs, tap **Save**, allow Local Network access, and tap **Connect** next to the main Mac.
 4. Check that the iPhone and the Mac show the same 4 digits, then click **Allow** on the Mac.
 
-All the steps: [Controlling Live from an iPhone or iPad](https://kajisho5.github.io/ableton-twinkeys/guide/#controlling-live-from-an-iphone-or-ipad-twinkeys-remote).
+All the steps: [Controlling Live from an iPhone or iPad](https://twinkeys.seventh-well.com/guide/#controlling-live-from-an-iphone-or-ipad-twinkeys-remote).
 
 ## Common problems
 
@@ -36,7 +36,7 @@ All the steps: [Controlling Live from an iPhone or iPad](https://kajisho5.github
 **The top bar shows "Live ✗ no answer" for the backup**
 - On the backup Mac, check that Live is open and TwinKeysBridge is chosen.
 
-More answers: [Troubleshooting](https://kajisho5.github.io/ableton-twinkeys/guide/#troubleshooting).
+More answers: [Troubleshooting](https://twinkeys.seventh-well.com/guide/#troubleshooting).
 
 ## Contact
 
@@ -51,7 +51,7 @@ Issues are public: **never post your pairing code**. Answers may take a few days
 
 ## Privacy
 
-TwinKeys Remote collects no data. It talks only to TwinKeys on your own Macs on your local network. See the [privacy policy](https://kajisho5.github.io/ableton-twinkeys/privacy/).
+TwinKeys Remote collects no data. It talks only to TwinKeys on your own Macs on your local network. See the [privacy policy](https://twinkeys.seventh-well.com/privacy/).
 
 ## About
 
